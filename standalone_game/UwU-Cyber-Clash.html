@@ -107,6 +107,12 @@
       background: #a6e3a1; color: #181825; border: none; border-radius: 7px;
       padding: 4px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
     }
+    #minimap {
+      position: fixed; bottom: 54px; left: 14px; z-index: 7;
+      width: 146px; height: 146px; border-radius: 14px;
+      background: rgba(17, 17, 27, 0.82); border: 2px solid rgba(245, 194, 231, 0.35);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45); pointer-events: none;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -122,9 +128,10 @@
       <div class="hp-bar"><div id="hud-hp" class="hp-fill" style="width:100%"></div></div>
       <span id="hud-hp-txt">100</span>
     </div>
-    <div class="pill" style="gap:14px;">
+    <div class="pill" style="gap:12px;">
       <span class="team-red">🔴 <b id="score-red">0</b></span>
       <span style="color:#f9e2af;">⏳ Точка: <b id="point-timer">30</b>с</span>
+      <span id="hud-weather" style="color:#94e2d5;">☀️ Сонце (60с)</span>
       <span class="team-blue">🔵 <b id="score-blue">0</b></span>
     </div>
     <div class="pill">
@@ -141,14 +148,16 @@
   </div>
   <div id="feed"></div>
 
+  <canvas id="minimap" width="146" height="146"></canvas>
+
   <div id="respawn-overlay">
-    <div>💀 ТИ ЗАГИНУВ!</div>
+    <div id="respawn-title">💀 ТИ ЗАГИНУВ!</div>
     <div id="respawn-txt" style="font-size:16px;color:#cdd6f4;">Респавн через 2.5 с...</div>
   </div>
 
   <div class="hud-bottom">
     <div class="pill" style="font-size:11px;color:#a6adc8;">
-      WASD рух • 1 AK-47 / 2 Снайперка • Z Зум • R Перезарядка • LMB/F Постріл • ПКМ Огляд
+      WASD рух • C присісти • 1 AK / 2 Снайпер / 3 Deagle / 4 Glock • ПКМ приціл • R перезарядка
     </div>
     <div id="hud-net" class="pill" style="font-size:11px;color:#f5c2e7;">Firebase: Офлайн</div>
   </div>
@@ -713,16 +722,50 @@ window.UWU_FIREBASE_CONFIG = {
       let world = [], nextId = 1;
       const particles = [], beams = [], inTrigger = new Set();
       const WEAPONS = {
-        rifle: { name: '[1] AK-47', maxAmmo: 30, cd: 0.12, dmg: 25, reloadTime: 1.5, fov: 1.05, recoil: 0.2 },
-        sniper: { name: '[2] Снайперка', maxAmmo: 5, cd: 0.85, dmg: 85, reloadTime: 2.2, fov: 0.42, recoil: 0.45 }
+        rifle:  { name: '[1] AK-47',     maxAmmo: 30, reserve: 120, cd: 0.115, dmg: 25, reloadTime: 1.5, fov: 1.05, recoil: 0.34, camKick: 0.032, spread: 0.012, bodyCol: '#313244', barrelCol: '#fab387', len: 0.72, barrelLen: 0.45 },
+        sniper: { name: '[2] Снайперка', maxAmmo: 5,  reserve: 25,  cd: 0.90,  dmg: 85, reloadTime: 2.2, fov: 0.35, recoil: 0.85, camKick: 0.085, spread: 0.001, bodyCol: '#45475a', barrelCol: '#f38ba8', len: 0.98, barrelLen: 0.78 },
+        deagle: { name: '[3] Deagle',    maxAmmo: 7,  reserve: 42,  cd: 0.34,  dmg: 45, reloadTime: 1.1, fov: 1.05, recoil: 0.58, camKick: 0.058, spread: 0.006, bodyCol: '#cba6f7', barrelCol: '#cdd6f4', len: 0.42, barrelLen: 0.28 },
+        glock:  { name: '[4] Glock-18',  maxAmmo: 18, reserve: 90,  cd: 0.14,  dmg: 18, reloadTime: 1.0, fov: 1.05, recoil: 0.28, camKick: 0.022, spread: 0.015, bodyCol: '#24273a', barrelCol: '#89dceb', len: 0.36, barrelLen: 0.20 }
+      };
+      const weaponState = {
+        rifle:  { ammo: 30, reserve: 120 },
+        sniper: { ammo: 5,  reserve: 25  },
+        deagle: { ammo: 7,  reserve: 42  },
+        glock:  { ammo: 18, reserve: 90  }
       };
       const player = {
-        x: 0, y: 1.2, z: 22, vy: 0, yaw: 0, pitch: -0.05, grounded: true,
-        hp: 100, score: 0, team: 'blue', dead: false, respawnTimer: 0,
-        weapon: 'rifle', ammo: 30, reserve: 120, sniperAmmo: 5, sniperReserve: 25,
-        reloading: false, reloadTimer: 0, reloadDur: 1.5, scoped: false,
-        shootCd: 0, recoil: 0, walkPhase: 0, moving: false
+        x: 0, y: 1.2, z: 22, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.05,
+        grounded: true, coyote: 0, crouch: false, eyeOffset: 0.65, landDip: 0,
+        hp: 100, score: 0, team: 'blue', dead: false, flipped: false, respawnTimer: 0,
+        weapon: 'rifle', reloading: false, reloadTimer: 0, reloadDur: 1.5, scoped: false,
+        shootCd: 0, recoil: 0, camRecoilPitch: 0, camRecoilYaw: 0, walkPhase: 0, moving: false
       };
+
+      const weather = { mode: 'sun', timer: 60, tx: 6, tz: -6, rain: [] };
+      for (let i = 0; i < 160; i++) {
+        weather.rain.push({ x: (Math.random()-0.5)*46, y: Math.random()*22, z: (Math.random()-0.5)*46 });
+      }
+      function setWeather(mode) {
+        weather.mode = mode;
+        weather.timer = 60;
+        const lbl = mode === 'sun' ? '☀️ Сонце' : (mode === 'rain' ? '🌧️ Злива' : '🌪️ ТОРНАДО!');
+        document.getElementById('hud-weather').textContent = lbl + ' (60с)';
+        addFeed('🌦️ Погода змінилась: ' + lbl);
+        if (mode === 'tornado') sfx(110, 320, 'sawtooth');
+      }
+
+      function flipPlayer(reason) {
+        if (player.dead) return;
+        player.dead = true;
+        player.flipped = true;
+        player.respawnTimer = 4.0;
+        player.scoped = false;
+        document.getElementById('scope-overlay').style.display = 'none';
+        document.getElementById('respawn-title').textContent = '🤸 КОЛЯСКА ПЕРЕКИНУЛАСЬ!';
+        document.getElementById('respawn-overlay').style.display = 'flex';
+        addFeed('🦽 ' + (reason || 'Коляска перекинулась! Респавн 4с'));
+        sfx(130, 220, 'sawtooth');
+      }
 
       const teamScores = { red: 0, blue: 0 };
       const capturePoint = { x: 0, y: 0.5, z: 0, owner: 'neutral', timer: 30, idx: 0 };
@@ -743,38 +786,51 @@ window.UWU_FIREBASE_CONFIG = {
         player.x = (Math.random() - 0.5) * 6;
         player.z = isRed ? -22 : 22;
         player.y = 1.4;
-        player.vy = 0;
+        player.vx = 0; player.vy = 0; player.vz = 0;
         player.yaw = isRed ? Math.PI : 0;
         player.hp = 100;
         player.dead = false;
-        player.ammo = WEAPONS[player.weapon].maxAmmo;
+        player.flipped = false;
+        player.scoped = false;
+        document.getElementById('respawn-title').textContent = '💀 ТИ ЗАГИНУВ!';
+        document.getElementById('scope-overlay').style.display = 'none';
+        for (const k of Object.keys(WEAPONS)) {
+          weaponState[k].ammo = WEAPONS[k].maxAmmo;
+          weaponState[k].reserve = WEAPONS[k].reserve;
+        }
         player.reloading = false;
+        document.getElementById('reload-bar-wrap').style.display = 'none';
         document.getElementById('respawn-overlay').style.display = 'none';
       }
 
+      function toggleScope(force) {
+        if (player.weapon !== 'sniper' || player.reloading || player.dead) {
+          player.scoped = false;
+          document.getElementById('scope-overlay').style.display = 'none';
+          return;
+        }
+        player.scoped = (force !== undefined) ? force : !player.scoped;
+        document.getElementById('scope-overlay').style.display = player.scoped ? 'block' : 'none';
+        sfx(player.scoped ? 420 : 300, 45, 'sine');
+      }
+
       function selectWeapon(w) {
-        if (player.reloading || player.weapon === w) return;
-        // Save current mag
-        if (player.weapon === 'rifle') player._rifleMag = player.ammo;
-        else player._sniperMag = player.ammo;
+        if (player.reloading || player.weapon === w || !WEAPONS[w]) return;
         player.weapon = w;
-        player.ammo = w === 'rifle' ? (player._rifleMag ?? 30) : (player._sniperMag ?? 5);
-        player.scoped = false;
-        document.getElementById('scope-overlay').style.display = 'none';
+        toggleScope(false);
         document.getElementById('hud-weapon').textContent = WEAPONS[w].name;
-        sfx(w === 'rifle' ? 280 : 190, 70, 'triangle');
+        sfx(w === 'sniper' ? 190 : (w === 'deagle' ? 240 : 300), 65, 'triangle');
       }
 
       function startReload() {
         if (player.reloading || player.dead) return;
         const spec = WEAPONS[player.weapon];
-        const res = player.weapon === 'rifle' ? player.reserve : player.sniperReserve;
-        if (player.ammo >= spec.maxAmmo || res <= 0) return;
+        const ws = weaponState[player.weapon];
+        if (ws.ammo >= spec.maxAmmo || ws.reserve <= 0) return;
         player.reloading = true;
         player.reloadDur = spec.reloadTime;
         player.reloadTimer = spec.reloadTime;
-        player.scoped = false;
-        document.getElementById('scope-overlay').style.display = 'none';
+        toggleScope(false);
         document.getElementById('reload-bar-wrap').style.display = 'flex';
         sfx(240, 120, 'triangle');
       }
@@ -897,12 +953,12 @@ window.UWU_FIREBASE_CONFIG = {
             let rp = remotePlayers.get(pid);
             const col = p.team === 'red' ? '#f38ba8' : '#89dceb';
             if (!rp) {
-              rp = { id: pid, name: p.name || pid, team: p.team || 'blue', color: col, x: p.x||0, y: p.y||1.2, z: p.z||0, yaw: p.yaw||0, tx: p.x||0, ty: p.y||1.2, tz: p.z||0, tyaw: p.yaw||0, moving: !!p.moving, dead: !!p.dead, walkPhase: 0 };
+              rp = { id: pid, name: p.name || pid, team: p.team || 'blue', color: col, x: p.x||0, y: p.y||1.2, z: p.z||0, yaw: p.yaw||0, tx: p.x||0, ty: p.y||1.2, tz: p.z||0, tyaw: p.yaw||0, moving: !!p.moving, dead: !!p.dead, flipped: !!p.flipped, walkPhase: 0 };
               remotePlayers.set(pid, rp);
               addFeed((rp.team === 'red' ? '🔴 ' : '🔵 ') + rp.name + ' увійшов у гру');
             } else {
-              rp.tx = p.x ?? rp.tx; rp.ty = p.y ?? rp.ty; rp.tz = p.z ?? rp.tz; rp.tyaw = p.yaw ?? rp.tyaw;
-              rp.team = p.team || rp.team; rp.color = col; rp.name = p.name || rp.name; rp.moving = !!p.moving; rp.dead = !!p.dead;
+              rp.tx = p.x ?? rp.tx; rp.ty = p.y ?? rp.ty; rp.tz = p.tz ?? rp.tz; rp.tyaw = p.yaw ?? rp.tyaw;
+              rp.team = p.team || rp.team; rp.color = col; rp.name = p.name || rp.name; rp.moving = !!p.moving; rp.dead = !!p.dead; rp.flipped = !!p.flipped;
             }
           }
           for (const id of remotePlayers.keys()) if (!seen.has(id)) remotePlayers.delete(id);
@@ -918,29 +974,34 @@ window.UWU_FIREBASE_CONFIG = {
           if (typeof v.blueScore === 'number') teamScores.blue = v.blueScore;
         });
 
-        const joinTs = Date.now();
-        eventsRef.orderByChild('ts').startAt(joinTs).on('child_added', s => {
-          const ev = s.val();
-          if (!ev || ev.from === myId) return;
-          if (ev.type === 'shot') {
-            spawnExplosion(ev.hx || 0, ev.hy || 1, ev.hz || 0, 0.55);
-            sfx(ev.weapon === 'sniper' ? 105 : 180, 75, 'sawtooth');
-          } else if (ev.type === 'pvp_hit' && ev.targetId === myId && !player.dead) {
-            player.hp = Math.max(0, player.hp - (ev.dmg || 25));
-            sfx(110, 120, 'square');
-            addFeed('💥 В тебе влучив ' + (ev.fromName || 'ворог') + ' (-' + (ev.dmg || 25) + ')');
-            if (player.hp <= 0) {
-              player.dead = true;
-              player.respawnTimer = 2.5;
-              document.getElementById('respawn-overlay').style.display = 'flex';
-              sendFbEvent({ type: 'pvp_kill', killerId: ev.from, victim: myName });
+        const seenEvents = new Set();
+        eventsRef.limitToLast(20).once('value', snap => {
+          snap.forEach(c => { seenEvents.add(c.key); });
+          eventsRef.limitToLast(20).on('child_added', s => {
+            if (seenEvents.has(s.key)) return;
+            seenEvents.add(s.key);
+            const ev = s.val();
+            if (!ev || ev.from === myId) return;
+            if (ev.type === 'shot') {
+              spawnExplosion(ev.hx || 0, ev.hy || 1, ev.hz || 0, 0.55);
+              sfx(ev.weapon === 'sniper' ? 105 : 180, 75, 'sawtooth');
+            } else if (ev.type === 'pvp_hit' && ev.targetId === myId && !player.dead) {
+              player.hp = Math.max(0, player.hp - (ev.dmg || 25));
+              sfx(110, 120, 'square');
+              addFeed('💥 В тебе влучив ' + (ev.fromName || 'ворог') + ' (-' + (ev.dmg || 25) + ')');
+              if (player.hp <= 0) {
+                player.dead = true;
+                player.respawnTimer = 2.5;
+                document.getElementById('respawn-overlay').style.display = 'flex';
+                sendFbEvent({ type: 'pvp_kill', killerId: ev.from, victim: myName });
+              }
+            } else if (ev.type === 'pvp_kill') {
+              if (ev.killerId === myId) { player.score += 100; addFeed('🏆 ФРАГ! +100 очок'); }
+              else addFeed('⚔️ ' + ev.victim + ' вибув!');
+            } else {
+              scriptRuntime.emitNetMessage(ev);
             }
-          } else if (ev.type === 'pvp_kill') {
-            if (ev.killerId === myId) { player.score += 100; addFeed('🏆 ФРАГ! +100 очок'); }
-            else addFeed('⚔️ ' + ev.victim + ' вибув!');
-          } else {
-            scriptRuntime.emitNetMessage(ev);
-          }
+          });
         });
 
         document.getElementById('hud-net').textContent = 'Firebase: ' + roomName;
@@ -988,6 +1049,13 @@ window.UWU_FIREBASE_CONFIG = {
         set_rot_paw: (id, rx, ry, rz) => { const o = findObj(id); if (o) { o.rx = rx; o.ry = ry; o.rz = rz; } },
         set_color_paw: (id, c) => { const o = findObj(id); if (o) o.color = c; },
         player_pos_paw: (x, y, z) => { if (x !== undefined) { player.x = x; player.y = y ?? player.y; player.z = z ?? player.z; player.vy = 0; } return { x: player.x, y: player.y, z: player.z, team: player.team }; },
+        player_impulse_paw: (ix, iy, iz) => {
+          player.vx += ix || 0;
+          player.vy = (iy !== undefined) ? iy : player.vy;
+          player.vz += iz || 0;
+          player.grounded = false;
+        },
+        weather_state_paw: () => weather,
         player_score_paw: (d) => { if (d) player.score += d; return player.score; },
         capture_state_paw: (nx, nz, owner, timerVal) => {
           if (nx !== undefined) { capturePoint.x = nx; capturePoint.z = nz; }
@@ -996,12 +1064,17 @@ window.UWU_FIREBASE_CONFIG = {
           return { x: capturePoint.x, z: capturePoint.z, owner: capturePoint.owner, team: player.team, red: teamScores.red, blue: teamScores.blue };
         },
         add_team_score_paw: (team, pts) => {
+          const key = team === 'red' ? 'redScore' : 'blueScore';
           teamScores[team] = (teamScores[team] || 0) + pts;
-          if (fbReady && pointRef) pointRef.set({ x: capturePoint.x, z: capturePoint.z, owner: capturePoint.owner, redScore: teamScores.red, blueScore: teamScores.blue });
+          if (fbReady && pointRef) {
+            pointRef.child(key).transaction(cur => (cur || 0) + pts);
+          }
         },
         sync_point_paw: (x, z, owner) => {
           capturePoint.x = x; capturePoint.z = z; capturePoint.owner = owner;
-          if (fbReady && pointRef) pointRef.set({ x, z, owner, redScore: teamScores.red, blueScore: teamScores.blue });
+          if (fbReady && pointRef) {
+            pointRef.update({ x, z, owner });
+          }
         },
         hud_msg_paw: (txt) => {
           const el = document.getElementById('hud-banner');
@@ -1017,8 +1090,8 @@ window.UWU_FIREBASE_CONFIG = {
 
       // ==================== INPUT & SHOOTING ====================
       const held = new Set();
-      const CODE_MAP = { KeyW:'w', KeyA:'a', KeyS:'s', KeyD:'d', KeyQ:'q', KeyE:'e', KeyF:'f', ShiftLeft:'shift', ShiftRight:'shift', Space:'space', ArrowLeft:'arrowleft', ArrowRight:'arrowright' };
-      const CYR_MAP = { 'ц':'w', 'ф':'a', 'і':'s', 'ы':'s', 'в':'d', 'й':'q', 'у':'e', 'а':'f' };
+      const CODE_MAP = { KeyW:'w', KeyA:'a', KeyS:'s', KeyD:'d', KeyQ:'q', KeyE:'e', KeyF:'f', KeyC:'c', ControlLeft:'c', ShiftLeft:'shift', ShiftRight:'shift', Space:'space', ArrowLeft:'arrowleft', ArrowRight:'arrowright' };
+      const CYR_MAP = { 'ц':'w', 'ф':'a', 'і':'s', 'ы':'s', 'в':'d', 'й':'q', 'у':'e', 'а':'f', 'с':'c' };
       window.addEventListener('keydown', e => {
         if (!joined) return;
         if (['Space','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
@@ -1027,11 +1100,10 @@ window.UWU_FIREBASE_CONFIG = {
         if (CYR_MAP[low]) held.add(CYR_MAP[low]);
         if (e.code === 'Digit1') selectWeapon('rifle');
         if (e.code === 'Digit2') selectWeapon('sniper');
+        if (e.code === 'Digit3') selectWeapon('deagle');
+        if (e.code === 'Digit4') selectWeapon('glock');
         if (e.code === 'KeyR' || low === 'к') startReload();
-        if ((e.code === 'KeyZ' || low === 'я') && player.weapon === 'sniper' && !player.reloading) {
-          player.scoped = !player.scoped;
-          document.getElementById('scope-overlay').style.display = player.scoped ? 'block' : 'none';
-        }
+        if (e.code === 'KeyZ' || low === 'я') toggleScope();
       });
       window.addEventListener('keyup', e => {
         if (CODE_MAP[e.code]) held.delete(CODE_MAP[e.code]);
@@ -1039,7 +1111,7 @@ window.UWU_FIREBASE_CONFIG = {
         if (CYR_MAP[low]) held.delete(CYR_MAP[low]);
       });
 
-      const mouse = { locked: false, dragging: false, lastX: 0, lastY: 0, dx: 0, dy: 0, down: false };
+      const mouse = { locked: false, dragging: false, rmbDownX: 0, rmbDownY: 0, lastX: 0, lastY: 0, dx: 0, dy: 0, down: false };
       canvas.addEventListener('contextmenu', e => e.preventDefault());
       canvas.addEventListener('click', () => {
         if (!joined) return;
@@ -1048,7 +1120,7 @@ window.UWU_FIREBASE_CONFIG = {
       document.addEventListener('pointerlockchange', () => { mouse.locked = document.pointerLockElement === canvas; });
       window.addEventListener('mousemove', e => {
         if (!joined) return;
-        const sens = player.scoped ? 0.0011 : 0.0024;
+        const sens = player.scoped ? 0.0009 : 0.0024;
         if (mouse.locked) { mouse.dx += (e.movementX||0)*sens; mouse.dy += (e.movementY||0)*sens; }
         else if (mouse.dragging) {
           const mx = e.movementX || (e.clientX - mouse.lastX), my = e.movementY || (e.clientY - mouse.lastY);
@@ -1059,33 +1131,64 @@ window.UWU_FIREBASE_CONFIG = {
       canvas.addEventListener('mousedown', e => {
         if (!joined) return;
         mouse.lastX = e.clientX; mouse.lastY = e.clientY;
-        if (e.button === 2 || e.button === 1) mouse.dragging = true;
-        else if (e.button === 0) { mouse.down = true; fire(); }
+        if (e.button === 2) {
+          mouse.rmbDownX = e.clientX; mouse.rmbDownY = e.clientY;
+          if (mouse.locked) toggleScope();
+          else mouse.dragging = true;
+        } else if (e.button === 1) {
+          mouse.dragging = true;
+        } else if (e.button === 0) {
+          mouse.down = true;
+          fire();
+        }
       });
-      window.addEventListener('mouseup', () => { mouse.down = false; mouse.dragging = false; });
+      window.addEventListener('mouseup', e => {
+        if (e.button === 2 && !mouse.locked && mouse.dragging) {
+          if (Math.hypot(e.clientX - mouse.rmbDownX, e.clientY - mouse.rmbDownY) < 5) toggleScope();
+        }
+        mouse.down = false; mouse.dragging = false;
+      });
 
       function fire() {
         if (player.dead || player.reloading || player.shootCd > 0) return;
-        if (player.ammo <= 0) { startReload(); return; }
+        const ws = weaponState[player.weapon];
+        if (ws.ammo <= 0) { startReload(); return; }
         const spec = WEAPONS[player.weapon];
-        player.ammo--;
+        ws.ammo--;
         player.shootCd = spec.cd;
         player.recoil = spec.recoil;
-        sfx(player.weapon === 'sniper' ? 95 : 160, player.weapon === 'sniper' ? 140 : 75, 'sawtooth');
-        if (player.ammo === 0) startReload();
 
-        const fx = Math.sin(player.yaw)*Math.cos(player.pitch), fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw)*Math.cos(player.pitch);
-        let hx = player.x + fx * 35, hy = player.y + 0.65 + fy * 35, hz = player.z + fz * 35;
+        // Realistic recoil kick (less when crouching)
+        const crouchMult = player.crouch ? 0.65 : 1.0;
+        const kickP = spec.camKick * crouchMult * (0.85 + Math.random() * 0.3);
+        const kickY = (Math.random() - 0.5) * spec.camKick * 0.7 * crouchMult;
+        player.pitch = Math.min(1.35, player.pitch + kickP);
+        player.yaw += kickY;
+        player.camRecoilPitch += kickP;
+        player.camRecoilYaw += kickY;
 
-        for (let i = 1; i <= 75; i++) {
-          const px = player.x + fx*0.65*i, py = player.y + 0.65 + fy*0.65*i, pz = player.z + fz*0.65*i;
+        const pitchFreq = player.weapon === 'sniper' ? 88 : (player.weapon === 'deagle' ? 115 : (player.weapon === 'glock' ? 235 : 155));
+        sfx(pitchFreq, player.weapon === 'sniper' ? 150 : 75, 'sawtooth');
+        if (ws.ammo === 0) startReload();
+
+        const moveSpread = (Math.hypot(player.vx, player.vz) * 0.002) + (player.grounded ? 0 : 0.025);
+        const sp = (spec.spread + moveSpread) * (player.scoped ? 0.15 : crouchMult);
+        const yawS = player.yaw + (Math.random() - 0.5) * sp;
+        const pitchS = player.pitch + (Math.random() - 0.5) * sp;
+        const fx = Math.sin(yawS)*Math.cos(pitchS), fy = Math.sin(pitchS), fz = -Math.cos(yawS)*Math.cos(pitchS);
+        const eyeY = player.y + player.eyeOffset;
+        let hx = player.x + fx * 38, hy = eyeY + fy * 38, hz = player.z + fz * 38;
+
+        for (let i = 1; i <= 80; i++) {
+          const px = player.x + fx*0.65*i, py = eyeY + fy*0.65*i, pz = player.z + fz*0.65*i;
           let hit = false;
           for (const rp of remotePlayers.values()) {
-            if (rp.dead || rp.team === player.team) continue; // No friendly fire
-            if (Math.abs(px - rp.x) < 0.72 && Math.abs(py - rp.y) < 1.25 && Math.abs(pz - rp.z) < 0.72) {
+            if (rp.dead || rp.team === player.team) continue;
+            if (Math.hypot(px - rp.x, pz - rp.z) < 0.85 && Math.abs(py - rp.y) < 1.45) {
               hx = px; hy = py; hz = pz; hit = true;
               player.score += spec.dmg;
-              spawnExplosion(px, py, pz, 1.3);
+              spawnExplosion(px, py, pz, 1.4);
+              sfx(460, 60, 'triangle');
               sendFbEvent({ type: 'pvp_hit', targetId: rp.id, dmg: spec.dmg });
               addFeed('🎯 Влучив у ' + rp.name + ' (-' + spec.dmg + ' HP)');
               break;
@@ -1114,13 +1217,26 @@ window.UWU_FIREBASE_CONFIG = {
           const dx = player.x - o.x, dz = player.z - o.z;
           if (Math.abs(dx) < hx && Math.abs(dz) < hz) {
             if (feetPrev >= top - 0.35 && player.vy <= 0 && (player.y - 1.2) <= top + 0.05) { if (top > groundY) groundY = top; continue; }
-            if ((player.y - 1.0) < top && (player.y + 0.7) > bot) {
+            if ((player.y - 1.0) < top && (player.y + (player.crouch ? 0.35 : 0.7)) > bot) {
               const ox = hx - Math.abs(dx), oz = hz - Math.abs(dz);
-              if (ox < oz) player.x += dx >= 0 ? ox : -ox; else player.z += dz >= 0 ? oz : -oz;
+              if (ox < oz) { player.x += dx >= 0 ? ox : -ox; player.vx = 0; }
+              else { player.z += dz >= 0 ? oz : -oz; player.vz = 0; }
             }
           }
         }
-        if (player.y <= groundY + 1.2) { player.y = groundY + 1.2; player.vy = 0; player.grounded = true; }
+        if (player.y <= groundY + 1.2) {
+          if (!player.grounded && player.vy < -5.5) {
+            player.landDip = Math.min(0.28, -player.vy * 0.022);
+            sfx(115, 55, 'sine');
+            if (player.vy < -15.5 && Math.random() < 0.35) {
+              flipPlayer('Жорстке приземлення! Коляска не витримала!');
+            }
+          }
+          player.y = groundY + 1.2;
+          player.vy = 0;
+          player.grounded = true;
+          player.coyote = 0.12;
+        }
       }
 
       // ==================== RENDER HELPERS ====================
@@ -1168,6 +1284,21 @@ window.UWU_FIREBASE_CONFIG = {
           dp(meshes.cone, o.x, o.y + o.sy*0.72, o.z, o.sx*1.05, o.sy*0.45, o.sz*1.05, 0, o.ry, 0, o.color, 0.3, 0.5, 0.35, 0);
         } else if (o.model === 'crystal') {
           dp(meshes.crystal, o.x, o.y, o.z, o.sx, o.sy, o.sz, o.rx, o.ry, o.rz, o.color, 0.12, 0.7, 0.75, 0);
+        } else if (o.model === 'duck') {
+          // Giant Rubber Duck meme statue
+          dp(meshes.sphere, o.x, o.y, o.z, s*1.3, s*0.9, s*1.6, 0, o.ry, 0, '#f9e2af', 0.35, 0.1, 0.12, 0);
+          dp(meshes.sphere, o.x, o.y + s*0.65, o.z + Math.cos(o.ry)*s*0.4, s*0.75, s*0.75, s*0.75, 0, o.ry, 0, '#f9e2af', 0.35, 0.1, 0.12, 0);
+          dp(meshes.box, o.x + Math.sin(o.ry)*s*0.1, o.y + s*0.62, o.z + Math.cos(o.ry)*s*0.85, s*0.4, s*0.18, s*0.45, 0, o.ry, 0, '#fab387', 0.3, 0.1, 0.15, 0);
+        } else if (o.model === 'cat') {
+          // Giant Cyber-Cat statue
+          dp(meshes.box, o.x, o.y, o.z, s*1.1, s*1.3, s*0.9, 0, o.ry, 0, o.color || '#f5c2e7', 0.35, 0.3, 0.2, 0);
+          dp(meshes.sphere, o.x, o.y + s*0.95, o.z, s*0.95, s*0.85, s*0.95, 0, o.ry, 0, o.color || '#f5c2e7', 0.3, 0.3, 0.2, 0);
+          dp(meshes.cone, o.x - s*0.3, o.y + s*1.5, o.z, s*0.32, s*0.48, s*0.32, 0, o.ry, 0.15, '#cba6f7', 0.3, 0.4, 0.4, 0);
+          dp(meshes.cone, o.x + s*0.3, o.y + s*1.5, o.z, s*0.32, s*0.48, s*0.32, 0, o.ry, -0.15, '#cba6f7', 0.3, 0.4, 0.4, 0);
+        } else if (o.model === 'uwu_totem') {
+          // Sus / Amogus Meme Totem
+          dp(meshes.box, o.x, o.y, o.z, s*0.9, s*1.5, s*0.7, 0, o.ry, 0, o.color || '#f38ba8', 0.3, 0.2, 0.25, 0);
+          dp(meshes.box, o.x, o.y + s*0.35, o.z + s*0.35, s*0.65, s*0.35, s*0.2, 0, o.ry, 0, '#89dceb', 0.1, 0.6, 0.7, 0);
         } else if (o.model === 'sphere') {
           dp(meshes.sphere, o.x, o.y, o.z, o.sx, o.sy, o.sz, o.rx, o.ry, o.rz, o.color, o.rough, o.metal, o.emissive, 0);
         } else {
@@ -1176,23 +1307,35 @@ window.UWU_FIREBASE_CONFIG = {
       }
 
       function drawCyberKnight(rp, isShadow) {
-        if (rp.dead) return;
+        if (rp.dead && !rp.flipped) return;
         const x = rp.x, y = rp.y, z = rp.z, ry = -rp.yaw;
-        const swing = rp.moving ? Math.sin(rp.walkPhase) * 0.45 : 0;
+        const rzTilt = rp.flipped ? 1.35 : 0;
+        const yOff = rp.flipped ? -0.45 : 0;
+        const wheelRot = rp.moving ? rp.walkPhase : 0;
         const rx = Math.cos(rp.yaw), rz = Math.sin(rp.yaw), fx = Math.sin(rp.yaw), fz = -Math.cos(rp.yaw);
         const dp = isShadow
           ? (m, px, py, pz, sx, sy, sz, arx, ary, arz) => drawShadowPart(m, px, py, pz, sx, sy, sz, arx, ary, arz)
           : (m, px, py, pz, sx, sy, sz, arx, ary, arz, c, r, mt, e) => drawPart(m, px, py, pz, sx, sy, sz, arx, ary, arz, c, r, mt, e, 0);
-        dp(meshes.box, x - rx*0.18, y - 0.75, z - rz*0.18, 0.24, 0.75, 0.26, swing, ry, 0, '#313244', 0.5, 0.3, 0.05);
-        dp(meshes.box, x + rx*0.18, y - 0.75, z + rz*0.18, 0.24, 0.75, 0.26, -swing, ry, 0, '#313244', 0.5, 0.3, 0.05);
-        dp(meshes.box, x, y - 0.05, z, 0.68, 0.78, 0.4, 0, ry, 0, rp.color, 0.3, 0.5, 0.25);
-        dp(meshes.sphere, x - rx*0.44, y + 0.22, z - rz*0.44, 0.28, 0.28, 0.28, 0, ry, 0, '#f5c2e7', 0.25, 0.6, 0.35);
-        dp(meshes.sphere, x + rx*0.44, y + 0.22, z + rz*0.44, 0.28, 0.28, 0.28, 0, ry, 0, '#f5c2e7', 0.25, 0.6, 0.35);
-        dp(meshes.sphere, x, y + 0.6, z, 0.52, 0.5, 0.52, 0, ry, 0, '#1e1e2e', 0.25, 0.6, 0.15);
-        dp(meshes.cone, x - rx*0.18, y + 0.92, z - rz*0.18, 0.16, 0.24, 0.16, 0, ry, 0.15, rp.color, 0.2, 0.5, 0.6);
-        dp(meshes.cone, x + rx*0.18, y + 0.92, z + rz*0.18, 0.16, 0.24, 0.16, 0, ry, -0.15, rp.color, 0.2, 0.5, 0.6);
-        dp(meshes.box, x + fx*0.23, y + 0.6, z + fz*0.23, 0.34, 0.12, 0.12, 0, ry, 0, '#f9e2af', 0.1, 0.2, 0.95);
-        dp(meshes.box, x + fx*0.48 + rx*0.32, y + 0.08, z + fz*0.48 + rz*0.32, 0.12, 0.16, 0.95, 0, ry, 0, '#fab387', 0.3, 0.7, 0.15);
+
+        // 3D Wheelchair: 2 big rear wheels + 2 front caster wheels + seat + backrest
+        dp(meshes.cyl, x - rx*0.44, y - 0.65 + yOff, z - rz*0.44, 0.68, 0.12, 0.68, wheelRot, ry, Math.PI/2 + rzTilt, '#181825', 0.4, 0.7, 0.15);
+        dp(meshes.cyl, x + rx*0.44, y - 0.65 + yOff, z + rz*0.44, 0.68, 0.12, 0.68, wheelRot, ry, Math.PI/2 + rzTilt, '#181825', 0.4, 0.7, 0.15);
+        dp(meshes.cyl, x - rx*0.46, y - 0.65 + yOff, z - rz*0.46, 0.42, 0.14, 0.42, wheelRot, ry, Math.PI/2 + rzTilt, rp.color, 0.2, 0.8, 0.45);
+        dp(meshes.cyl, x + rx*0.46, y - 0.65 + yOff, z + rz*0.46, 0.42, 0.14, 0.42, wheelRot, ry, Math.PI/2 + rzTilt, rp.color, 0.2, 0.8, 0.45);
+        // Front small wheels
+        dp(meshes.sphere, x - rx*0.28 + fx*0.38, y - 0.88 + yOff, z - rz*0.28 + fz*0.38, 0.22, 0.22, 0.22, 0, ry, 0, '#a6adc8', 0.3, 0.7, 0.1);
+        dp(meshes.sphere, x + rx*0.28 + fx*0.38, y - 0.88 + yOff, z + rz*0.28 + fz*0.38, 0.22, 0.22, 0.22, 0, ry, 0, '#a6adc8', 0.3, 0.7, 0.1);
+        // Seat & Backrest
+        dp(meshes.box, x, y - 0.42 + yOff, z, 0.66, 0.14, 0.66, 0, ry, rzTilt, '#45475a', 0.5, 0.5, 0.05);
+        dp(meshes.box, x - fx*0.28, y - 0.05 + yOff, z - fz*0.28, 0.64, 0.72, 0.12, 0, ry, rzTilt, '#313244', 0.5, 0.5, 0.1);
+
+        // Seated Cyber-Cat Player
+        dp(meshes.box, x + fx*0.04, y - 0.08 + yOff, z + fz*0.04, 0.54, 0.62, 0.36, 0, ry, rzTilt, rp.color, 0.3, 0.5, 0.25);
+        dp(meshes.sphere, x + fx*0.04, y + 0.48 + yOff, z + fz*0.04, 0.48, 0.46, 0.48, 0, ry, rzTilt, '#1e1e2e', 0.25, 0.6, 0.15);
+        dp(meshes.cone, x - rx*0.16, y + 0.78 + yOff, z - rz*0.16, 0.16, 0.24, 0.16, 0, ry, 0.15 + rzTilt, rp.color, 0.2, 0.5, 0.6);
+        dp(meshes.cone, x + rx*0.16, y + 0.78 + yOff, z + rz*0.16, 0.16, 0.24, 0.16, 0, ry, -0.15 + rzTilt, rp.color, 0.2, 0.5, 0.6);
+        dp(meshes.box, x + fx*0.26, y + 0.48 + yOff, z + fz*0.26, 0.32, 0.11, 0.11, 0, ry, rzTilt, '#f9e2af', 0.1, 0.2, 0.95);
+        dp(meshes.box, x + fx*0.48 + rx*0.30, y + 0.02 + yOff, z + fz*0.48 + rz*0.30, 0.12, 0.15, 0.85, 0, ry, rzTilt, '#fab387', 0.3, 0.7, 0.15);
       }
 
       // ==================== MAIN LOOP ====================
@@ -1208,7 +1351,14 @@ window.UWU_FIREBASE_CONFIG = {
             if (player.respawnTimer <= 0) spawnToTeamBase();
           } else {
             if (player.shootCd > 0) player.shootCd -= dt;
-            if (player.recoil > 0) player.recoil = Math.max(0, player.recoil - dt * 5);
+            if (player.recoil > 0) player.recoil = Math.max(0, player.recoil - dt * 4.5);
+            if (player.landDip > 0) player.landDip = Math.max(0, player.landDip - dt * 1.8);
+            if (player.coyote > 0) player.coyote -= dt;
+
+            // Smooth camera recoil recovery
+            const recDrop = Math.min(player.camRecoilPitch, dt * 0.22);
+            player.pitch = Math.max(-1.35, player.pitch - recDrop);
+            player.camRecoilPitch -= recDrop;
 
             if (player.reloading) {
               player.reloadTimer -= dt;
@@ -1218,13 +1368,9 @@ window.UWU_FIREBASE_CONFIG = {
                 player.reloading = false;
                 document.getElementById('reload-bar-wrap').style.display = 'none';
                 const max = WEAPONS[player.weapon].maxAmmo;
-                if (player.weapon === 'rifle') {
-                  const take = Math.min(max - player.ammo, player.reserve);
-                  player.ammo += take; player.reserve -= take;
-                } else {
-                  const take = Math.min(max - player.ammo, player.sniperReserve);
-                  player.ammo += take; player.sniperReserve -= take;
-                }
+                const ws = weaponState[player.weapon];
+                const take = Math.min(max - ws.ammo, ws.reserve);
+                ws.ammo += take; ws.reserve -= take;
                 sfx(380, 90, 'triangle');
               }
             }
@@ -1235,6 +1381,10 @@ window.UWU_FIREBASE_CONFIG = {
             if (held.has('q') || held.has('arrowleft')) player.yaw -= 2.1 * dt;
             if (held.has('e') || held.has('arrowright')) player.yaw += 2.1 * dt;
 
+            player.crouch = held.has('c');
+            const targetEye = player.crouch ? 0.22 : 0.65;
+            player.eyeOffset += (targetEye - player.eyeOffset) * Math.min(1, dt * 14);
+
             const fx = Math.sin(player.yaw), fz = -Math.cos(player.yaw);
             const rx = Math.cos(player.yaw), rz = Math.sin(player.yaw);
             let mx = 0, mz = 0;
@@ -1243,15 +1393,70 @@ window.UWU_FIREBASE_CONFIG = {
             if (held.has('d')) { mx += rx; mz += rz; }
             if (held.has('a')) { mx -= rx; mz -= rz; }
             const ml = Math.hypot(mx, mz);
-            player.moving = ml > 0.01;
-            if (player.moving) { mx /= ml; mz /= ml; player.walkPhase += dt * 10; }
-            const spd = held.has('shift') ? 10.2 : 6.8;
-            player.x += mx * spd * dt; player.z += mz * spd * dt;
+            const wantMove = ml > 0.01;
+            if (wantMove) { mx /= ml; mz /= ml; }
+
+            // Momentum-based acceleration & ground/air friction
+            const maxSpd = player.crouch ? 3.8 : (held.has('shift') && !player.scoped ? 10.6 : 7.0);
+            const accel = player.grounded ? 42.0 : 14.0;
+            const friction = player.grounded ? 10.5 : 1.8;
+            if (wantMove) {
+              player.vx += mx * accel * dt;
+              player.vz += mz * accel * dt;
+              const curSpd = Math.hypot(player.vx, player.vz);
+              if (curSpd > maxSpd) { player.vx = (player.vx / curSpd) * maxSpd; player.vz = (player.vz / curSpd) * maxSpd; }
+            } else {
+              const damp = Math.max(0, 1 - friction * dt);
+              player.vx *= damp;
+              player.vz *= damp;
+            }
+            player.moving = Math.hypot(player.vx, player.vz) > 0.6;
+            if (player.moving) player.walkPhase += dt * Math.hypot(player.vx, player.vz) * 1.45;
+
+            player.x += player.vx * dt;
+            player.z += player.vz * dt;
+
+            // Sharp sprint drift tip-over chance on wheelchair
+            if (held.has('shift') && Math.hypot(player.vx, player.vz) > 9.0 && Math.abs(mouse.dx) > 0.085 && Math.random() < 0.04) {
+              flipPlayer('Занадто різкий дрифт на колясці!');
+            }
 
             const prevY = player.y;
-            if (held.has('space') && player.grounded) { player.vy = 8.0; player.grounded = false; sfx(260, 70, 'triangle'); }
-            player.vy -= 17.0 * dt; player.y += player.vy * dt; player.grounded = false;
+            if (held.has('space') && (player.grounded || player.coyote > 0)) {
+              player.vy = 8.4;
+              player.grounded = false;
+              player.coyote = 0;
+              sfx(260, 70, 'triangle');
+            }
+            player.vy -= 18.5 * dt;
+            player.y += player.vy * dt;
+            player.grounded = false;
             resolveCollisions(prevY);
+
+            // Dynamic Weather Cycle (every 60s: sun -> rain -> tornado)
+            weather.timer -= dt;
+            if (weather.timer <= 0) {
+              const modes = ['sun', 'rain', 'tornado'];
+              const nextM = modes[(modes.indexOf(weather.mode) + 1) % modes.length];
+              setWeather(nextM);
+            }
+            const wLbl = weather.mode === 'sun' ? '☀️ Сонце' : (weather.mode === 'rain' ? '🌧️ Злива' : '🌪️ Торнадо');
+            document.getElementById('hud-weather').textContent = `${wLbl} (${Math.ceil(weather.timer)}с)`;
+
+            if (weather.mode === 'tornado') {
+              weather.tx = Math.sin(now * 0.00035) * 16;
+              weather.tz = Math.cos(now * 0.00028) * 16;
+              const td = Math.hypot(weather.tx - player.x, weather.tz - player.z);
+              if (td < 9.5) {
+                const pull = (9.5 - td) * 2.2 * dt;
+                player.vx += ((weather.tx - player.x) / (td || 1)) * pull;
+                player.vz += ((weather.tz - player.z) / (td || 1)) * pull;
+                if (td < 3.6) {
+                  player.vy = Math.max(player.vy, 9.5);
+                  if (Math.random() < 0.025) flipPlayer('🌪️ Торнадо перевернуло коляску!');
+                }
+              }
+            }
 
             if (held.has('f') || mouse.down) fire();
 
@@ -1266,7 +1471,7 @@ window.UWU_FIREBASE_CONFIG = {
 
           if (fbReady && playersRef && now - lastSync > 60) {
             lastSync = now;
-            playersRef.child(myId).update({ x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(3), moving: player.moving, dead: player.dead, ts: Date.now() });
+            playersRef.child(myId).update({ x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(3), moving: player.moving, dead: player.dead, flipped: player.flipped, ts: Date.now() });
           }
         } else {
           player.yaw += dt * 0.18;
@@ -1285,8 +1490,8 @@ window.UWU_FIREBASE_CONFIG = {
 
         document.getElementById('hud-hp').style.width = player.hp + '%';
         document.getElementById('hud-hp-txt').textContent = Math.round(player.hp);
-        const res = player.weapon === 'rifle' ? player.reserve : player.sniperReserve;
-        document.getElementById('hud-ammo').textContent = player.ammo + '/' + res;
+        const curWs = weaponState[player.weapon];
+        document.getElementById('hud-ammo').textContent = curWs.ammo + '/' + curWs.reserve;
         document.getElementById('hud-score').textContent = '🎯 ' + player.score;
         document.getElementById('score-red').textContent = teamScores.red;
         document.getElementById('score-blue').textContent = teamScores.blue;
@@ -1311,9 +1516,10 @@ window.UWU_FIREBASE_CONFIG = {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         const fx = Math.sin(player.yaw)*Math.cos(player.pitch), fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw)*Math.cos(player.pitch);
         const rx = Math.cos(player.yaw), rz = Math.sin(player.yaw), ux = -rz*fy, uy = rz*fx - rx*fz, uz = rx*fy;
-        const fov = player.scoped ? WEAPONS.sniper.fov : WEAPONS.rifle.fov;
+        const fov = player.scoped ? WEAPONS.sniper.fov : WEAPONS[player.weapon].fov;
+        const eyeY = player.y + player.eyeOffset - player.landDip;
         m4PerspInto(_mProj, fov, canvas.width / Math.max(1, canvas.height), 0.12, 160);
-        m4LookAtInto(_mView, player.x, player.y + 0.65, player.z, player.x + fx, player.y + 0.65 + fy, player.z + fz);
+        m4LookAtInto(_mView, player.x, eyeY, player.z, player.x + fx, eyeY + fy, player.z + fz);
         m4MulInto(_mVP, _mProj, _mView);
 
         gl.depthMask(false); gl.useProgram(skyProg);
@@ -1338,15 +1544,42 @@ window.UWU_FIREBASE_CONFIG = {
         for (const rp of remotePlayers.values()) drawCyberKnight(rp, false);
         for (const p of particles) drawPart(meshes.box, p.x, p.y, p.z, p.size, p.size, p.size, 0, 0, 0, p.col, 0.2, 0.1, 0.8, 0);
 
-        // First-Person Weapon (Rifle or Sniper with reload tilt)
+        // Rain particles
+        if (weather.mode === 'rain' || weather.mode === 'tornado') {
+          for (let i = 0; i < weather.rain.length; i++) {
+            const r = weather.rain[i];
+            r.y -= 26 * dt;
+            if (r.y < 0) { r.y = 20 + Math.random()*4; r.x = player.x + (Math.random()-0.5)*36; r.z = player.z + (Math.random()-0.5)*36; }
+            drawPart(meshes.box, r.x, r.y, r.z, 0.04, 0.55, 0.04, 0, 0, 0.08, '#89dceb', 0.1, 0.2, 0.65, 0);
+          }
+        }
+
+        // 3D Tornado Funnel
+        if (weather.mode === 'tornado') {
+          for (let k = 0; k < 6; k++) {
+            const rad = 1.4 + k * 0.95;
+            const ox = Math.sin(now * 0.008 + k) * 0.6;
+            const oz = Math.cos(now * 0.008 + k) * 0.6;
+            drawPart(meshes.cyl, weather.tx + ox, 1.5 + k * 2.8, weather.tz + oz, rad*2, 2.8, rad*2, 0, now*0.006 + k, 0, k % 2 ? '#cba6f7' : '#94e2d5', 0.4, 0.3, 0.45, 0);
+          }
+        }
+
+        // First-Person Weapon (AK-47, Sniper, Deagle, Glock-18 with heavy kick & reload tilt)
         if (joined && !player.dead && !player.scoped) {
-          const bob = player.moving ? Math.sin(player.walkPhase) * 0.035 : 0;
-          const relDrop = player.reloading ? Math.sin((1 - player.reloadTimer / player.reloadDur) * Math.PI) * 0.28 : 0;
-          const wx = player.x + fx*0.95 + rx*0.36, wy = player.y + 0.34 + bob - player.recoil*0.08 - relDrop, wz = player.z + fz*0.95 + rz*0.36;
-          const isSnip = player.weapon === 'sniper';
-          drawPart(meshes.box, wx, wy, wz, 0.11, 0.14, isSnip ? 0.95 : 0.72, player.pitch - relDrop, -player.yaw, 0, isSnip ? '#45475a' : '#313244', 0.3, 0.7, 0.1, 0);
-          drawPart(meshes.cyl, wx + fx*0.42, wy + fy*0.42 + 0.02, wz + fz*0.42, 0.04, isSnip ? 0.75 : 0.45, 0.04, player.pitch + Math.PI/2, -player.yaw, 0, isSnip ? '#f38ba8' : '#fab387', 0.2, 0.8, 0.3, 0);
-          drawPart(meshes.box, wx, wy + 0.1, wz, 0.06, 0.06, isSnip ? 0.34 : 0.2, player.pitch - relDrop, -player.yaw, 0, '#89dceb', 0.1, 0.3, 0.85, 0);
+          const spec = WEAPONS[player.weapon];
+          const bob = player.moving ? Math.sin(player.walkPhase) * 0.035 : Math.sin(now * 0.002) * 0.005;
+          const relDrop = player.reloading ? Math.sin((1 - player.reloadTimer / player.reloadDur) * Math.PI) * 0.32 : 0;
+          const kickBack = player.recoil * 0.18;
+          const kickPitch = player.recoil * 0.32;
+          const wx = player.x + fx*(0.92 - kickBack) + rx*0.34;
+          const wy = eyeY - 0.30 + bob + player.recoil*0.05 - relDrop;
+          const wz = player.z + fz*(0.92 - kickBack) + rz*0.34;
+          const wPitch = player.pitch + kickPitch - relDrop * 1.2;
+          drawPart(meshes.box, wx, wy, wz, 0.10, 0.13, spec.len, wPitch, -player.yaw, 0, spec.bodyCol, 0.3, 0.7, 0.1, 0);
+          drawPart(meshes.cyl, wx + fx*(spec.len*0.48), wy + fy*(spec.len*0.48) + 0.02, wz + fz*(spec.len*0.48), 0.038, spec.barrelLen, 0.038, wPitch + Math.PI/2, -player.yaw, 0, spec.barrelCol, 0.2, 0.8, 0.3, 0);
+          if (player.weapon === 'sniper' || player.weapon === 'rifle') {
+            drawPart(meshes.box, wx, wy + 0.09, wz, 0.055, 0.055, player.weapon === 'sniper' ? 0.34 : 0.18, wPitch, -player.yaw, 0, '#89dceb', 0.1, 0.3, 0.85, 0);
+          }
         }
 
         // 3) RTX Volumetric Light Beams (Additive Blend)
@@ -1366,6 +1599,48 @@ window.UWU_FIREBASE_CONFIG = {
           gl.depthMask(true); gl.disable(gl.BLEND);
         }
 
+        // 4) Minimap
+        const mm = document.getElementById('minimap');
+        if (mm) {
+          const ctx = mm.getContext('2d');
+          const W = mm.width, H = mm.height, scale = 2.0;
+          ctx.clearRect(0, 0, W, H);
+          const toX = wx => W * 0.5 + wx * scale;
+          const toY = wz => H * 0.5 + wz * scale;
+
+          // Obstacles
+          ctx.fillStyle = 'rgba(166, 173, 200, 0.35)';
+          for (let i = 0; i < world.length; i++) {
+            const o = world[i];
+            if (!o.alive || !o.solid) continue;
+            ctx.fillRect(toX(o.x) - (o.sx*scale)/2, toY(o.z) - (o.sz*scale)/2, Math.max(2, o.sx*scale), Math.max(2, o.sz*scale));
+          }
+
+          // Capture Point
+          ctx.strokeStyle = capturePoint.owner === 'red' ? '#f38ba8' : (capturePoint.owner === 'blue' ? '#89dceb' : '#f9e2af');
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(toX(capturePoint.x), toY(capturePoint.z), 7, 0, Math.PI*2); ctx.stroke();
+
+          // Tornado
+          if (weather.mode === 'tornado') {
+            ctx.strokeStyle = '#cba6f7';
+            ctx.beginPath(); ctx.arc(toX(weather.tx), toY(weather.tz), 10, 0, Math.PI*2); ctx.stroke();
+          }
+
+          // Remote players
+          for (const rp of remotePlayers.values()) {
+            ctx.fillStyle = rp.team === 'red' ? '#f38ba8' : '#89dceb';
+            ctx.beginPath(); ctx.arc(toX(rp.x), toY(rp.z), 4, 0, Math.PI*2); ctx.fill();
+          }
+
+          // Local player arrow
+          const px = toX(player.x), py = toY(player.z);
+          ctx.save(); ctx.translate(px, py); ctx.rotate(player.yaw);
+          ctx.fillStyle = '#a6e3a1';
+          ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4, 4); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+
         requestAnimationFrame(tick);
       }
 
@@ -1380,7 +1655,7 @@ window.UWU_FIREBASE_CONFIG = {
         await connectFirebaseRoom();
       };
 
-      scriptRuntime.execute("~ UwU Cyber Clash \u2014 Capture Point (Red vs Blue) + 30s Random Point Respawn + RTX Beams\nclear_scene_paw()\n\n~ \u0427\u0435\u0440\u0432\u043e\u043d\u0430 \u0431\u0430\u0437\u0430 (\u041f\u0456\u0432\u043d\u0456\u0447, z = -24) \u0442\u0430 \u0421\u0438\u043d\u044f \u0431\u0430\u0437\u0430 (\u041f\u0456\u0432\u0434\u0435\u043d\u044c, z = 24)\nspawn_box_paw(\"\u0427\u0435\u0440\u0432\u043e\u043d\u0430_\u0411\u0430\u0437\u0430\", 0, 0.4, -24, 10, 0.8, 6, \"#f38ba8\", { emissive: 0.2 })\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Red_L\", -7, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, \"#f38ba8\")\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Red_R\", 7, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, \"#f38ba8\")\n\nspawn_box_paw(\"\u0421\u0438\u043d\u044f_\u0411\u0430\u0437\u0430\", 0, 0.4, 24, 10, 0.8, 6, \"#89dceb\", { emissive: 0.2 })\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Blue_L\", -7, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, \"#89dceb\")\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Blue_R\", 7, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, \"#89dceb\")\n\n~ \u0426\u0435\u043d\u0442\u0440\u0430\u043b\u044c\u043d\u0456 \u043a\u043e\u043b\u043e\u043d\u0438 \u0437 \u043a\u0430\u043c\u2019\u044f\u043d\u043e\u044e \u0442\u0435\u043a\u0441\u0442\u0443\u0440\u043e\u044e\nconst_paw PILLAR_COLS = [\"#cba6f7\", \"#89dceb\", \"#fab387\", \"#a6e3a1\"]\nfor_paw i in 0..4 {\n  nyaa ang = i * (PI_NYAN / 2) + 0.78\n  spawn_model_paw(\"pillar\", \"\u041a\u043e\u043b\u043e\u043d\u0430_\" + i, cos_nyan(ang) * 9.5, 2.4, sin_nyan(ang) * 9.5, { x: 1.5, y: 4.8, z: 1.5 }, PILLAR_COLS[i])\n}\n\n~ \u041a\u043e\u0440\u043e\u0431\u043a\u0438-\u0443\u043a\u0440\u0438\u0442\u0442\u044f \u043f\u043e \u0432\u0441\u0456\u0439 \u0430\u0440\u0435\u043d\u0456 (\u0442\u0435\u043a\u0441\u0442\u0443\u0440\u043e\u0432\u0430\u043d\u0456 \u044f\u0449\u0438\u043a\u0438!)\nconst_paw CRATES = [\n  [-5, 0.9, -12, 1.8], [5, 0.9, -12, 1.8], [0, 0.9, -15, 2.0],\n  [-5, 0.9, 12, 1.8],  [5, 0.9, 12, 1.8],  [0, 0.9, 15, 2.0],\n  [-13, 1.0, -5, 2.0], [-13, 1.0, 5, 2.0], [-15, 2.5, 0, 1.6],\n  [13, 1.0, -5, 2.0],  [13, 1.0, 5, 2.0],  [15, 2.5, 0, 1.6],\n  [-4, 0.8, 0, 1.6],   [4, 0.8, 0, 1.6]\n]\nfor_paw i in 0..len_paw(CRATES) {\n  nyaa c = CRATES[i]\n  spawn_crate_paw(\"\u042f\u0449\u0438\u043a_\" + i, c[0], c[1], c[2], c[3], i % 2 === 0 ? \"#c6925e\" : \"#7f849c\")\n}\n\n~ \u041a\u0456\u0431\u0435\u0440-\u043b\u0456\u0441 \u043d\u0430\u0432\u043a\u043e\u043b\u043e \u0430\u0440\u0435\u043d\u0438\nfor_paw i in 0..16 {\n  nyaa ang = i * (PI_NYAN * 2 / 16) + 0.2\n  nyaa rad = 28 + (i % 3) * 3.5\n  spawn_model_paw(\"tree\", \"\u0414\u0435\u0440\u0435\u0432\u043e_\" + i, cos_nyan(ang) * rad, 1.4, sin_nyan(ang) * rad, 1.6, \"#a6e3a1\")\n}\n\n~ 2 \u0414\u0436\u0430\u043c\u043f-\u043f\u0430\u0434\u0438\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_L_\u041f\u043b\u0430\u0442\", -15, 0.25, 0, 3.0, 0.5, 3.0, \"#a6e3a1\", { emissive: 0.45 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_L\", -15, 1.0, 0, 2.2, \"#a6e3a1\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_R_\u041f\u043b\u0430\u0442\", 15, 0.25, 0, 3.0, 0.5, 3.0, \"#89dceb\", { emissive: 0.45 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_R\", 15, 1.0, 0, 2.2, \"#89dceb\")\n\n~ \u0422\u043e\u0447\u043a\u0430 \u0417\u0430\u0445\u043e\u043f\u043b\u0435\u043d\u043d\u044f (\u043f\u0435\u0440\u0435\u0441\u043f\u0430\u0432\u043d\u044e\u0454\u0442\u044c\u0441\u044f \u043a\u043e\u0436\u043d\u0456 30 \u0441\u0435\u043a \u0443 \u0440\u0430\u043d\u0434\u043e\u043c\u043d\u0435 \u043c\u0456\u0441\u0446\u0435!)\nconst_paw POINT_SPOTS = [\n  [0, 0], [-9, -8], [9, 8], [-9, 8], [9, -8], [0, -10], [0, 10]\n]\nspawn_model_paw(\"crystal\", \"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", 0, 2.4, 0, 1.4, \"#f9e2af\")\nspawn_trigger_paw(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", 0, 1.5, 0, 3.4, \"#f9e2af\")\nnyaa pointBeam = spawn_beam_paw(0, 0, 0, 2.4, 24, \"#f9e2af\", 0.28)\n\n~ \u0421\u043e\u043d\u044f\u0447\u043d\u0456 RTX-\u043f\u0440\u043e\u043c\u0435\u043d\u0456 \u043a\u0440\u0456\u0437\u044c \u0431\u0430\u0448\u0442\u0438\nspawn_beam_paw(-7, 6, -25, 1.8, 18, \"#f5c2e7\", 0.14)\nspawn_beam_paw(7, 6, 25, 1.8, 18, \"#89dceb\", 0.14)\n\nhud_msg_paw(\"\u26a1 \u0417\u0430\u0445\u043e\u043f\u043b\u044e\u0439 \u0422\u043e\u0447\u043a\u0443 (\u0441\u0432\u0456\u0442\u043b\u043e\u0432\u0438\u0439 \u043f\u0440\u043e\u043c\u0456\u043d\u044c) \u2014 \u0432\u043e\u043d\u0430 \u0437\u043c\u0456\u043d\u044e\u0454\u0442\u044c\u0441\u044f \u043a\u043e\u0436\u043d\u0456 30\u0441!\")\n\nnyaa t = 0\nnyaa pointTimer = 30.0\nnyaa holdTick = 0\nnyaa inPoint = bad_boy\n\non_update((dt) => {\n  t += dt\n  pointTimer -= dt\n  nyaa st = capture_state_paw(undefined, undefined, undefined, pointTimer)\n\n  set_pos_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", st.x, 2.4 + sin_nyan(t * 3.0) * 0.35, st.z)\n  set_rot_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", 0, t * 2.4, 0)\n  set_pos_paw(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", st.x, 1.5, st.z)\n\n  nyaa pCol = st.owner === \"red\" ? \"#f38ba8\" : (st.owner === \"blue\" ? \"#89dceb\" : \"#f9e2af\")\n  set_color_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", pCol)\n  set_beam_paw(pointBeam, st.x, st.z, pCol)\n\n  if_cute (inPoint) {\n    holdTick += dt\n    if_cute (holdTick >= 1.0) {\n      holdTick = 0\n      add_team_score_paw(st.team, 10)\n      player_score_paw(10)\n      sfx_paw(520, 90, \"sine\")\n    }\n  }\n\n  if_cute (pointTimer <= 0) {\n    pointTimer = 30.0\n    nyaa pick = POINT_SPOTS[rand_nyan(len_paw(POINT_SPOTS))]\n    sync_point_paw(pick[0], pick[1], \"neutral\")\n    explosion_paw(pick[0], 2.2, pick[1], 1.8)\n    sfx_paw(680, 200, \"triangle\")\n    log_paw(\"\ud83d\udccd \u041d\u043e\u0432\u0430 \u0422\u043e\u0447\u043a\u0430 \u0417\u0430\u0445\u043e\u043f\u043b\u0435\u043d\u043d\u044f \u0437\u0430\u0441\u043f\u0430\u0432\u043d\u0438\u043b\u0430\u0441\u044c!\")\n  }\n})\n\non_trigger_enter(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  inPoint = good_boy\n  nyaa st = capture_state_paw()\n  sync_point_paw(st.x, st.z, st.team)\n  hud_msg_paw(\"\ud83d\udd25 \u0422\u0438 \u0432 \u0422\u043e\u0447\u0446\u0456! \u0423\u0442\u0440\u0438\u043c\u0443\u0439 \u0457\u0457 \u0434\u043b\u044f \u0441\u0432\u043e\u0454\u0457 \u043a\u043e\u043c\u0430\u043d\u0434\u0438 (+10/\u0441\u0435\u043a)!\")\n})\n\non_trigger_exit(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  inPoint = bad_boy\n  hud_msg_paw(\"\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_L\", () => {\n  nyaa p = player_pos_paw()\n  player_pos_paw(p.x + 2.5, 8.2, p.z)\n  sfx_paw(420, 140, \"sine\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_R\", () => {\n  nyaa p = player_pos_paw()\n  player_pos_paw(p.x - 2.5, 8.2, p.z)\n  sfx_paw(420, 140, \"sine\")\n})\n");
+      scriptRuntime.execute("~ UwU Cyber Clash \u2014 Capture Point (Red vs Blue) + 30s Random Point Respawn + RTX Beams\nclear_scene_paw()\n\n~ \u0427\u0435\u0440\u0432\u043e\u043d\u0430 \u0431\u0430\u0437\u0430 (\u041f\u0456\u0432\u043d\u0456\u0447, z = -24) \u0442\u0430 \u0421\u0438\u043d\u044f \u0431\u0430\u0437\u0430 (\u041f\u0456\u0432\u0434\u0435\u043d\u044c, z = 24)\nspawn_box_paw(\"\u0427\u0435\u0440\u0432\u043e\u043d\u0430_\u0411\u0430\u0437\u0430\", 0, 0.4, -24, 12, 0.8, 6, \"#f38ba8\", { emissive: 0.2 })\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Red_L\", -8, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, \"#f38ba8\")\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Red_R\", 8, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, \"#f38ba8\")\n\nspawn_box_paw(\"\u0421\u0438\u043d\u044f_\u0411\u0430\u0437\u0430\", 0, 0.4, 24, 12, 0.8, 6, \"#89dceb\", { emissive: 0.2 })\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Blue_L\", -8, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, \"#89dceb\")\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Blue_R\", 8, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, \"#89dceb\")\n\n~ \u0422\u0430\u043a\u0442\u0438\u0447\u043d\u0456 \u0441\u0442\u0456\u043d\u0438-\u0443\u043a\u0440\u0438\u0442\u0442\u044f (\u043a\u0430\u043c'\u044f\u043d\u0430 \u043a\u043b\u0430\u0434\u043a\u0430)\nconst_paw WALLS = [\n  [-8, 1.4, -14, 5.5, 2.8, 1.2], [8, 1.4, -14, 5.5, 2.8, 1.2],\n  [-8, 1.4, 14, 5.5, 2.8, 1.2],  [8, 1.4, 14, 5.5, 2.8, 1.2],\n  [-16, 1.6, 0, 1.4, 3.2, 8.0],  [16, 1.6, 0, 1.4, 3.2, 8.0],\n  [0, 1.2, -7, 4.5, 2.4, 1.0],   [0, 1.2, 7, 4.5, 2.4, 1.0]\n]\nfor_paw i in 0..len_paw(WALLS) {\n  nyaa w = WALLS[i]\n  spawn_box_paw(\"\u0421\u0442\u0456\u043d\u0430_\" + i, w[0], w[1], w[2], w[3], w[4], w[5], \"#585b70\", { rough: 0.8, metal: 0.1 })\n}\n\n~ \u0426\u0435\u043d\u0442\u0440\u0430\u043b\u044c\u043d\u0456 \u043a\u043e\u043b\u043e\u043d\u0438\nconst_paw PILLAR_COLS = [\"#cba6f7\", \"#89dceb\", \"#fab387\", \"#a6e3a1\"]\nfor_paw i in 0..4 {\n  nyaa ang = i * (PI_NYAN / 2) + 0.78\n  spawn_model_paw(\"pillar\", \"\u041a\u043e\u043b\u043e\u043d\u0430_\" + i, cos_nyan(ang) * 10.5, 2.4, sin_nyan(ang) * 10.5, { x: 1.5, y: 4.8, z: 1.5 }, PILLAR_COLS[i])\n}\n\n~ \u0411\u0430\u0433\u0430\u0442\u043e\u0440\u0456\u0432\u043d\u0435\u0432\u0456 \u043a\u043e\u0440\u043e\u0431\u043a\u0438-\u0443\u043a\u0440\u0438\u0442\u0442\u044f \u043f\u043e \u0432\u0441\u0456\u0439 \u0430\u0440\u0435\u043d\u0456\nconst_paw CRATES = [\n  [-4, 0.9, -18, 1.8], [4, 0.9, -18, 1.8], [0, 0.9, -16, 2.0], [0, 2.6, -16, 1.4],\n  [-4, 0.9, 18, 1.8],  [4, 0.9, 18, 1.8],  [0, 0.9, 16, 2.0],  [0, 2.6, 16, 1.4],\n  [-12, 1.0, -7, 2.0], [-12, 2.8, -7, 1.5], [-12, 1.0, 7, 2.0], [-12, 2.8, 7, 1.5],\n  [12, 1.0, -7, 2.0],  [12, 2.8, -7, 1.5],  [12, 1.0, 7, 2.0],  [12, 2.8, 7, 1.5],\n  [-5, 0.9, 0, 1.8],   [5, 0.9, 0, 1.8],   [-7, 0.8, -3, 1.5], [7, 0.8, 3, 1.5],\n  [-19, 1.0, -10, 2.0],[19, 1.0, 10, 2.0], [-19, 1.0, 10, 2.0],[19, 1.0, -10, 2.0]\n]\nfor_paw i in 0..len_paw(CRATES) {\n  nyaa c = CRATES[i]\n  spawn_crate_paw(\"\u042f\u0449\u0438\u043a_\" + i, c[0], c[1], c[2], c[3], i % 2 === 0 ? \"#c6925e\" : \"#7f849c\")\n}\n\n~ \u041a\u0456\u0431\u0435\u0440-\u043b\u0456\u0441 \u043d\u0430\u0432\u043a\u043e\u043b\u043e \u0430\u0440\u0435\u043d\u0438\nfor_paw i in 0..16 {\n  nyaa ang = i * (PI_NYAN * 2 / 16) + 0.2\n  nyaa rad = 29 + (i % 3) * 3.5\n  spawn_model_paw(\"tree\", \"\u0414\u0435\u0440\u0435\u0432\u043e_\" + i, cos_nyan(ang) * rad, 1.4, sin_nyan(ang) * rad, 1.6, \"#a6e3a1\")\n}\n\n~ \u041c\u0435\u043c\u043d\u0456 3D-\u0441\u0442\u0430\u0442\u0443\u0457 \u043f\u043e \u043a\u0430\u0440\u0442\u0456 (\u041a\u0430\u0447\u043a\u0430, \u041a\u0456\u0442-\u0411\u043e\u0441, Sus-\u0422\u043e\u0442\u0435\u043c)\nspawn_model_paw(\"duck\", \"\u041c\u0435\u0433\u0430_\u041a\u0430\u0447\u043a\u0430\", -14, 1.2, -16, 1.8, \"#f9e2af\")\nspawn_trigger_paw(\"\u041a\u0430\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", -14, 1.5, -16, 3.0, \"#f9e2af\")\n\nspawn_model_paw(\"cat\", \"\u041a\u0456\u0442_\u0411\u043e\u0441\", 14, 1.2, 16, 1.8, \"#f5c2e7\")\nspawn_trigger_paw(\"\u041a\u0456\u0442_\u0422\u0440\u0438\u0433\u0435\u0440\", 14, 1.5, 16, 3.0, \"#f5c2e7\")\n\nspawn_model_paw(\"uwu_totem\", \"Sus_\u0422\u043e\u0442\u0435\u043c_1\", 14, 1.2, -16, 1.5, \"#f38ba8\")\nspawn_model_paw(\"uwu_totem\", \"Sus_\u0422\u043e\u0442\u0435\u043c_2\", -14, 1.2, 16, 1.5, \"#89dceb\")\n\n~ 4 \u041f\u043e\u043a\u0440\u0430\u0449\u0435\u043d\u0456 \u0411\u0430\u0442\u0443\u0442\u0438 \u0437 \u0440\u0435\u0430\u043b\u044c\u043d\u0438\u043c \u0444\u0456\u0437\u0438\u0447\u043d\u0438\u043c \u0456\u043c\u043f\u0443\u043b\u044c\u0441\u043e\u043c!\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_L_\u041f\u043b\u0430\u0442\", -19, 0.25, 0, 3.4, 0.5, 3.4, \"#a6e3a1\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_L\", -19, 1.0, 0, 2.4, \"#a6e3a1\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_R_\u041f\u043b\u0430\u0442\", 19, 0.25, 0, 3.4, 0.5, 3.4, \"#89dceb\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_R\", 19, 1.0, 0, 2.4, \"#89dceb\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_N_\u041f\u043b\u0430\u0442\", 0, 0.25, -13, 3.0, 0.5, 3.0, \"#f5c2e7\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_N\", 0, 1.0, -13, 2.2, \"#f5c2e7\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_S_\u041f\u043b\u0430\u0442\", 0, 0.25, 13, 3.0, 0.5, 3.0, \"#fab387\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_S\", 0, 1.0, 13, 2.2, \"#fab387\")\n\n~ \u0422\u043e\u0447\u043a\u0430 \u0417\u0430\u0445\u043e\u043f\u043b\u0435\u043d\u043d\u044f (\u043f\u0435\u0440\u0435\u0441\u043f\u0430\u0432\u043d\u044e\u0454\u0442\u044c\u0441\u044f \u043a\u043e\u0436\u043d\u0456 30 \u0441\u0435\u043a \u0443 \u0440\u0430\u043d\u0434\u043e\u043c\u043d\u0435 \u043c\u0456\u0441\u0446\u0435!)\nconst_paw POINT_SPOTS = [\n  [0, 0], [-9, -10], [9, 10], [-9, 10], [9, -10], [0, -11], [0, 11]\n]\nspawn_model_paw(\"crystal\", \"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", 0, 2.4, 0, 1.4, \"#f9e2af\")\nspawn_trigger_paw(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", 0, 1.5, 0, 3.6, \"#f9e2af\")\nnyaa pointBeam = spawn_beam_paw(0, 0, 0, 2.6, 26, \"#f9e2af\", 0.30)\n\n~ \u0421\u043e\u043d\u044f\u0447\u043d\u0456 RTX-\u043f\u0440\u043e\u043c\u0435\u043d\u0456 \u043a\u0440\u0456\u0437\u044c \u0431\u0430\u0448\u0442\u0438\nspawn_beam_paw(-8, 6, -25, 1.8, 18, \"#f38ba8\", 0.14)\nspawn_beam_paw(8, 6, 25, 1.8, 18, \"#89dceb\", 0.14)\n\nhud_msg_paw(\"\u26a1 \u0417\u0430\u0445\u043e\u043f\u043b\u044e\u0439 \u0422\u043e\u0447\u043a\u0443 (\u0441\u0432\u0456\u0442\u043b\u043e\u0432\u0438\u0439 \u043f\u0440\u043e\u043c\u0456\u043d\u044c) \u2014 \u0432\u043e\u043d\u0430 \u0437\u043c\u0456\u043d\u044e\u0454\u0442\u044c\u0441\u044f \u043a\u043e\u0436\u043d\u0456 30\u0441!\")\n\nnyaa t = 0\nnyaa pointTimer = 30.0\nnyaa holdTick = 0\nnyaa inPoint = bad_boy\n\non_update((dt) => {\n  t += dt\n  pointTimer -= dt\n  nyaa st = capture_state_paw(undefined, undefined, undefined, pointTimer)\n\n  set_pos_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", st.x, 2.4 + sin_nyan(t * 3.0) * 0.35, st.z)\n  set_rot_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", 0, t * 2.4, 0)\n  set_pos_paw(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", st.x, 1.5, st.z)\n\n  nyaa pCol = st.owner === \"red\" ? \"#f38ba8\" : (st.owner === \"blue\" ? \"#89dceb\" : \"#f9e2af\")\n  set_color_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", pCol)\n  set_beam_paw(pointBeam, st.x, st.z, pCol)\n\n  if_cute (inPoint) {\n    holdTick += dt\n    if_cute (holdTick >= 1.0) {\n      holdTick = 0\n      sync_point_paw(st.x, st.z, st.team)\n      add_team_score_paw(st.team, 10)\n      player_score_paw(10)\n      sfx_paw(520, 90, \"sine\")\n    }\n  }\n\n  if_cute (pointTimer <= 0) {\n    pointTimer = 30.0\n    nyaa pick = POINT_SPOTS[rand_nyan(len_paw(POINT_SPOTS))]\n    sync_point_paw(pick[0], pick[1], \"neutral\")\n    explosion_paw(pick[0], 2.2, pick[1], 1.8)\n    sfx_paw(680, 200, \"triangle\")\n    log_paw(\"\ud83d\udccd \u041d\u043e\u0432\u0430 \u0422\u043e\u0447\u043a\u0430 \u0417\u0430\u0445\u043e\u043f\u043b\u0435\u043d\u043d\u044f \u0437\u0430\u0441\u043f\u0430\u0432\u043d\u0438\u043b\u0430\u0441\u044c!\")\n  }\n})\n\non_trigger_enter(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  inPoint = good_boy\n  nyaa st = capture_state_paw()\n  sync_point_paw(st.x, st.z, st.team)\n  hud_msg_paw(\"\ud83d\udd25 \u0422\u0438 \u0432 \u0422\u043e\u0447\u0446\u0456! \u0423\u0442\u0440\u0438\u043c\u0443\u0439 \u0457\u0457 \u0434\u043b\u044f \u0441\u0432\u043e\u0454\u0457 \u043a\u043e\u043c\u0430\u043d\u0434\u0438 (+10/\u0441\u0435\u043a)!\")\n})\n\non_trigger_exit(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  inPoint = bad_boy\n  hud_msg_paw(\"\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_L\", () => {\n  player_impulse_paw(8.5, 16.5, 0)\n  sfx_paw(480, 180, \"sine\")\n  log_paw(\"\ud83d\ude80 \u041c\u0435\u0433\u0430-\u0441\u0442\u0440\u0438\u0431\u043e\u043a \u043d\u0430 \u043a\u043e\u043b\u044f\u0441\u0446\u0456!\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_R\", () => {\n  player_impulse_paw(-8.5, 16.5, 0)\n  sfx_paw(480, 180, \"sine\")\n  log_paw(\"\ud83d\ude80 \u041c\u0435\u0433\u0430-\u0441\u0442\u0440\u0438\u0431\u043e\u043a \u043d\u0430 \u043a\u043e\u043b\u044f\u0441\u0446\u0456!\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_N\", () => {\n  player_impulse_paw(0, 15.0, 8.5)\n  sfx_paw(520, 160, \"sine\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_S\", () => {\n  player_impulse_paw(0, 15.0, -8.5)\n  sfx_paw(520, 160, \"sine\")\n})\n\non_trigger_enter(\"\u041a\u0430\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  sfx_paw(310, 140, \"square\")\n  player_score_paw(5)\n  log_paw(\"\ud83e\udd86 \u041a\u0420\u042f-\u042f-\u042f! \u041a\u0430\u0447\u043a\u0430 \u0431\u043b\u0430\u0433\u043e\u0441\u043b\u043e\u0432\u0438\u043b\u0430 \u0442\u0432\u043e\u044e \u043a\u043e\u043b\u044f\u0441\u043a\u0443 (+5 \u043e\u0447\u043e\u043a)\")\n})\n\non_trigger_enter(\"\u041a\u0456\u0442_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  sfx_paw(660, 160, \"triangle\")\n  player_score_paw(5)\n  log_paw(\"\ud83d\udc31 \u041c\u042f\u0423-\u0423-\u0423! \u041a\u0456\u0431\u0435\u0440-\u043a\u0456\u0442 \u0434\u0430\u0432 +5 \u043e\u0447\u043e\u043a\")\n})\n");
 
       requestAnimationFrame(tick);
     })();

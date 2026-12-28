@@ -2,28 +2,41 @@
 clear_scene_paw()
 
 ~ Червона база (Північ, z = -24) та Синя база (Південь, z = 24)
-spawn_box_paw("Червона_База", 0, 0.4, -24, 10, 0.8, 6, "#f38ba8", { emissive: 0.2 })
-spawn_model_paw("tower", "Башта_Red_L", -7, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, "#f38ba8")
-spawn_model_paw("tower", "Башта_Red_R", 7, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, "#f38ba8")
+spawn_box_paw("Червона_База", 0, 0.4, -24, 12, 0.8, 6, "#f38ba8", { emissive: 0.2 })
+spawn_model_paw("tower", "Башта_Red_L", -8, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, "#f38ba8")
+spawn_model_paw("tower", "Башта_Red_R", 8, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, "#f38ba8")
 
-spawn_box_paw("Синя_База", 0, 0.4, 24, 10, 0.8, 6, "#89dceb", { emissive: 0.2 })
-spawn_model_paw("tower", "Башта_Blue_L", -7, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, "#89dceb")
-spawn_model_paw("tower", "Башта_Blue_R", 7, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, "#89dceb")
+spawn_box_paw("Синя_База", 0, 0.4, 24, 12, 0.8, 6, "#89dceb", { emissive: 0.2 })
+spawn_model_paw("tower", "Башта_Blue_L", -8, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, "#89dceb")
+spawn_model_paw("tower", "Башта_Blue_R", 8, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, "#89dceb")
 
-~ Центральні колони з кам’яною текстурою
+~ Тактичні стіни-укриття (кам'яна кладка)
+const_paw WALLS = [
+  [-8, 1.4, -14, 5.5, 2.8, 1.2], [8, 1.4, -14, 5.5, 2.8, 1.2],
+  [-8, 1.4, 14, 5.5, 2.8, 1.2],  [8, 1.4, 14, 5.5, 2.8, 1.2],
+  [-16, 1.6, 0, 1.4, 3.2, 8.0],  [16, 1.6, 0, 1.4, 3.2, 8.0],
+  [0, 1.2, -7, 4.5, 2.4, 1.0],   [0, 1.2, 7, 4.5, 2.4, 1.0]
+]
+for_paw i in 0..len_paw(WALLS) {
+  nyaa w = WALLS[i]
+  spawn_box_paw("Стіна_" + i, w[0], w[1], w[2], w[3], w[4], w[5], "#585b70", { rough: 0.8, metal: 0.1 })
+}
+
+~ Центральні колони
 const_paw PILLAR_COLS = ["#cba6f7", "#89dceb", "#fab387", "#a6e3a1"]
 for_paw i in 0..4 {
   nyaa ang = i * (PI_NYAN / 2) + 0.78
-  spawn_model_paw("pillar", "Колона_" + i, cos_nyan(ang) * 9.5, 2.4, sin_nyan(ang) * 9.5, { x: 1.5, y: 4.8, z: 1.5 }, PILLAR_COLS[i])
+  spawn_model_paw("pillar", "Колона_" + i, cos_nyan(ang) * 10.5, 2.4, sin_nyan(ang) * 10.5, { x: 1.5, y: 4.8, z: 1.5 }, PILLAR_COLS[i])
 }
 
-~ Коробки-укриття по всій арені (текстуровані ящики!)
+~ Багаторівневі коробки-укриття по всій арені
 const_paw CRATES = [
-  [-5, 0.9, -12, 1.8], [5, 0.9, -12, 1.8], [0, 0.9, -15, 2.0],
-  [-5, 0.9, 12, 1.8],  [5, 0.9, 12, 1.8],  [0, 0.9, 15, 2.0],
-  [-13, 1.0, -5, 2.0], [-13, 1.0, 5, 2.0], [-15, 2.5, 0, 1.6],
-  [13, 1.0, -5, 2.0],  [13, 1.0, 5, 2.0],  [15, 2.5, 0, 1.6],
-  [-4, 0.8, 0, 1.6],   [4, 0.8, 0, 1.6]
+  [-4, 0.9, -18, 1.8], [4, 0.9, -18, 1.8], [0, 0.9, -16, 2.0], [0, 2.6, -16, 1.4],
+  [-4, 0.9, 18, 1.8],  [4, 0.9, 18, 1.8],  [0, 0.9, 16, 2.0],  [0, 2.6, 16, 1.4],
+  [-12, 1.0, -7, 2.0], [-12, 2.8, -7, 1.5], [-12, 1.0, 7, 2.0], [-12, 2.8, 7, 1.5],
+  [12, 1.0, -7, 2.0],  [12, 2.8, -7, 1.5],  [12, 1.0, 7, 2.0],  [12, 2.8, 7, 1.5],
+  [-5, 0.9, 0, 1.8],   [5, 0.9, 0, 1.8],   [-7, 0.8, -3, 1.5], [7, 0.8, 3, 1.5],
+  [-19, 1.0, -10, 2.0],[19, 1.0, 10, 2.0], [-19, 1.0, 10, 2.0],[19, 1.0, -10, 2.0]
 ]
 for_paw i in 0..len_paw(CRATES) {
   nyaa c = CRATES[i]
@@ -33,27 +46,41 @@ for_paw i in 0..len_paw(CRATES) {
 ~ Кібер-ліс навколо арени
 for_paw i in 0..16 {
   nyaa ang = i * (PI_NYAN * 2 / 16) + 0.2
-  nyaa rad = 28 + (i % 3) * 3.5
+  nyaa rad = 29 + (i % 3) * 3.5
   spawn_model_paw("tree", "Дерево_" + i, cos_nyan(ang) * rad, 1.4, sin_nyan(ang) * rad, 1.6, "#a6e3a1")
 }
 
-~ 2 Джамп-пади
-spawn_box_paw("Батут_L_Плат", -15, 0.25, 0, 3.0, 0.5, 3.0, "#a6e3a1", { emissive: 0.45 })
-spawn_trigger_paw("Батут_L", -15, 1.0, 0, 2.2, "#a6e3a1")
-spawn_box_paw("Батут_R_Плат", 15, 0.25, 0, 3.0, 0.5, 3.0, "#89dceb", { emissive: 0.45 })
-spawn_trigger_paw("Батут_R", 15, 1.0, 0, 2.2, "#89dceb")
+~ Мемні 3D-статуї по карті (Качка, Кіт-Бос, Sus-Тотем)
+spawn_model_paw("duck", "Мега_Качка", -14, 1.2, -16, 1.8, "#f9e2af")
+spawn_trigger_paw("Качка_Тригер", -14, 1.5, -16, 3.0, "#f9e2af")
+
+spawn_model_paw("cat", "Кіт_Бос", 14, 1.2, 16, 1.8, "#f5c2e7")
+spawn_trigger_paw("Кіт_Тригер", 14, 1.5, 16, 3.0, "#f5c2e7")
+
+spawn_model_paw("uwu_totem", "Sus_Тотем_1", 14, 1.2, -16, 1.5, "#f38ba8")
+spawn_model_paw("uwu_totem", "Sus_Тотем_2", -14, 1.2, 16, 1.5, "#89dceb")
+
+~ 4 Покращені Батути з реальним фізичним імпульсом!
+spawn_box_paw("Батут_L_Плат", -19, 0.25, 0, 3.4, 0.5, 3.4, "#a6e3a1", { emissive: 0.55 })
+spawn_trigger_paw("Батут_L", -19, 1.0, 0, 2.4, "#a6e3a1")
+spawn_box_paw("Батут_R_Плат", 19, 0.25, 0, 3.4, 0.5, 3.4, "#89dceb", { emissive: 0.55 })
+spawn_trigger_paw("Батут_R", 19, 1.0, 0, 2.4, "#89dceb")
+spawn_box_paw("Батут_N_Плат", 0, 0.25, -13, 3.0, 0.5, 3.0, "#f5c2e7", { emissive: 0.55 })
+spawn_trigger_paw("Батут_N", 0, 1.0, -13, 2.2, "#f5c2e7")
+spawn_box_paw("Батут_S_Плат", 0, 0.25, 13, 3.0, 0.5, 3.0, "#fab387", { emissive: 0.55 })
+spawn_trigger_paw("Батут_S", 0, 1.0, 13, 2.2, "#fab387")
 
 ~ Точка Захоплення (переспавнюється кожні 30 сек у рандомне місце!)
 const_paw POINT_SPOTS = [
-  [0, 0], [-9, -8], [9, 8], [-9, 8], [9, -8], [0, -10], [0, 10]
+  [0, 0], [-9, -10], [9, 10], [-9, 10], [9, -10], [0, -11], [0, 11]
 ]
 spawn_model_paw("crystal", "Точка_Кристал", 0, 2.4, 0, 1.4, "#f9e2af")
-spawn_trigger_paw("Точка_Тригер", 0, 1.5, 0, 3.4, "#f9e2af")
-nyaa pointBeam = spawn_beam_paw(0, 0, 0, 2.4, 24, "#f9e2af", 0.28)
+spawn_trigger_paw("Точка_Тригер", 0, 1.5, 0, 3.6, "#f9e2af")
+nyaa pointBeam = spawn_beam_paw(0, 0, 0, 2.6, 26, "#f9e2af", 0.30)
 
 ~ Сонячні RTX-промені крізь башти
-spawn_beam_paw(-7, 6, -25, 1.8, 18, "#f5c2e7", 0.14)
-spawn_beam_paw(7, 6, 25, 1.8, 18, "#89dceb", 0.14)
+spawn_beam_paw(-8, 6, -25, 1.8, 18, "#f38ba8", 0.14)
+spawn_beam_paw(8, 6, 25, 1.8, 18, "#89dceb", 0.14)
 
 hud_msg_paw("⚡ Захоплюй Точку (світловий промінь) — вона змінюється кожні 30с!")
 
@@ -79,6 +106,7 @@ on_update((dt) => {
     holdTick += dt
     if_cute (holdTick >= 1.0) {
       holdTick = 0
+      sync_point_paw(st.x, st.z, st.team)
       add_team_score_paw(st.team, 10)
       player_score_paw(10)
       sfx_paw(520, 90, "sine")
@@ -108,13 +136,35 @@ on_trigger_exit("Точка_Тригер", () => {
 })
 
 on_trigger_enter("Батут_L", () => {
-  nyaa p = player_pos_paw()
-  player_pos_paw(p.x + 2.5, 8.2, p.z)
-  sfx_paw(420, 140, "sine")
+  player_impulse_paw(8.5, 16.5, 0)
+  sfx_paw(480, 180, "sine")
+  log_paw("🚀 Мега-стрибок на колясці!")
 })
 
 on_trigger_enter("Батут_R", () => {
-  nyaa p = player_pos_paw()
-  player_pos_paw(p.x - 2.5, 8.2, p.z)
-  sfx_paw(420, 140, "sine")
+  player_impulse_paw(-8.5, 16.5, 0)
+  sfx_paw(480, 180, "sine")
+  log_paw("🚀 Мега-стрибок на колясці!")
+})
+
+on_trigger_enter("Батут_N", () => {
+  player_impulse_paw(0, 15.0, 8.5)
+  sfx_paw(520, 160, "sine")
+})
+
+on_trigger_enter("Батут_S", () => {
+  player_impulse_paw(0, 15.0, -8.5)
+  sfx_paw(520, 160, "sine")
+})
+
+on_trigger_enter("Качка_Тригер", () => {
+  sfx_paw(310, 140, "square")
+  player_score_paw(5)
+  log_paw("🦆 КРЯ-Я-Я! Качка благословила твою коляску (+5 очок)")
+})
+
+on_trigger_enter("Кіт_Тригер", () => {
+  sfx_paw(660, 160, "triangle")
+  player_score_paw(5)
+  log_paw("🐱 МЯУ-У-У! Кібер-кіт дав +5 очок")
 })
