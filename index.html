@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="uk" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>UwU Engine v16.0 :3 — Pro Studio Edition</title>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #1e1e2e;
+      --bg-deep: #181825;
+      --surface: #252538;
+      --surface-2: #313244;
+      --surface-3: #45475a;
+      --text: #cdd6f4;
+      --muted: #a6adc8;
+      --pink: #f5c2e7;
+      --mauve: #cba6f7;
+      --peach: #fab387;
+      --mint: #a6e3a1;
+      --sky: #89dceb;
+      --red: #f38ba8;
+      --yellow: #f9e2af;
+      --line: rgba(205, 214, 244, 0.08);
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+    }
+    [data-theme="light"] {
+      --bg: #eff1f5;
+      --bg-deep: #e6e9ef;
+      --surface: #ffffff;
+      --surface-2: #dce0e8;
+      --surface-3: #ccd0da;
+      --text: #4c4f69;
+      --muted: #6c6f85;
+      --pink: #ea76cb;
+      --mauve: #8839ef;
+      --peach: #fe640b;
+      --mint: #40a02b;
+      --sky: #04a5e5;
+      --red: #d20f39;
+      --yellow: #df8e1d;
+      --line: rgba(76, 79, 105, 0.12);
+      --shadow: 0 6px 20px rgba(76, 79, 105, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw; height: 100vh; overflow: hidden;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-deep); color: var(--text); font-size: 12px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #fatal-banner {
+      display: none; position: fixed; inset: 16px; z-index: 9999;
+      background: #2b1224; color: #ffd6e6; padding: 20px; border-radius: 14px;
+      box-shadow: var(--shadow); font-family: monospace; white-space: pre-wrap; overflow: auto;
+    }
+    .app {
+      display: grid;
+      grid-template-rows: 46px 1fr 220px;
+      width: 100vw; height: 100vh; overflow: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 0 10px; background: var(--surface); border-bottom: 1px solid var(--line);
+      overflow-x: auto; white-space: nowrap;
+    }
+    .tb-group { display: flex; align-items: center; gap: 5px; }
+    .brand { display: flex; align-items: center; gap: 8px; padding-right: 8px; border-right: 1px solid var(--line); }
+    .brand-icon {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--pink), var(--mauve));
+      color: #181825; font-weight: 900; font-size: 12px;
+      display: grid; place-items: center;
+    }
+    .brand-title { font-weight: 800; font-size: 13px; color: var(--pink); }
+    .brand-sub { font-size: 10px; color: var(--muted); display: block; line-height: 1; }
+    .btn {
+      border: 1px solid transparent; background: var(--surface-2); color: var(--text);
+      padding: 5px 9px; border-radius: 8px; font-size: 11.5px; font-weight: 600;
+      cursor: pointer; transition: background 0.14s, transform 0.1s; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .btn:hover { background: var(--surface-3); }
+    .btn:active { transform: translateY(1px); }
+    .btn.active { background: var(--mauve); color: #181825; }
+    .btn-run { background: linear-gradient(135deg, var(--mint), var(--sky)); color: #181825; }
+    .btn-stop { background: rgba(243, 139, 168, 0.18); color: var(--red); }
+    .btn-pink { background: linear-gradient(135deg, var(--pink), var(--mauve)); color: #181825; }
+    .btn-sm { padding: 3px 7px; font-size: 10.5px; }
+    .sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
+
+    /* Middle 3-column workspace */
+    .mid {
+      display: grid;
+      grid-template-columns: 260px 1fr 290px;
+      min-height: 0; overflow: hidden;
+      background: var(--bg-deep); gap: 6px; padding: 6px;
+    }
+    .panel {
+      background: var(--surface); border-radius: 12px; border: 1px solid var(--line);
+      display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    }
+    .tabs {
+      display: flex; gap: 2px; padding: 5px 6px; background: var(--bg-deep);
+      border-bottom: 1px solid var(--line); overflow-x: auto; flex-shrink: 0;
+    }
+    .tab {
+      border: none; background: transparent; color: var(--muted);
+      padding: 4px 8px; border-radius: 7px; font-size: 11px; font-weight: 700;
+      cursor: pointer; white-space: nowrap;
+    }
+    .tab:hover { color: var(--text); background: var(--surface-2); }
+    .tab.active { background: var(--surface-2); color: var(--pink); }
+    .panel-body { flex: 1; overflow-y: auto; padding: 8px; min-height: 0; }
+
+    /* Hierarchy tree */
+    .tree-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 11.5px;
+      color: var(--text); margin-bottom: 2px;
+    }
+    .tree-item:hover { background: var(--surface-2); }
+    .tree-item.selected { background: rgba(203, 166, 247, 0.22); color: var(--pink); font-weight: 700; }
+    .tree-item .tag { font-size: 9.5px; color: var(--muted); background: var(--bg-deep); padding: 1px 5px; border-radius: 5px; }
+    .sec-hdr {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 10.5px; font-weight: 800; color: var(--mauve);
+      text-transform: uppercase; letter-spacing: 0.4px; margin: 8px 0 5px;
+    }
+    .prefab-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 5px 8px; border-radius: 7px; background: var(--bg-deep); margin-bottom: 4px; font-size: 11px;
+    }
+
+    /* Viewport */
+    .viewport-wrap {
+      position: relative; background: #11111b; border-radius: 12px;
+      border: 1px solid var(--line); overflow: hidden; min-height: 0;
+    }
+    #gl-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    #crosshair {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: 18px; height: 18px; pointer-events: none;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ""; position: absolute; background: rgba(255, 255, 255, 0.92);
+      border-radius: 2px; box-shadow: 0 0 6px rgba(245, 194, 231, 0.9);
+    }
+    #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+    #crosshair::after { top: 8px; left: 0; width: 18px; height: 2px; }
+    .hud-top {
+      position: absolute; top: 8px; left: 8px; right: 8px;
+      display: flex; justify-content: space-between; gap: 6px; pointer-events: none;
+    }
+    .hud-bottom {
+      position: absolute; bottom: 8px; left: 8px; right: 8px;
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 6px; pointer-events: none;
+    }
+    .pill {
+      background: rgba(24, 24, 37, 0.78); backdrop-filter: blur(8px);
+      border: 1px solid rgba(245, 194, 231, 0.25);
+      padding: 4px 10px; border-radius: 10px; font-size: 11px; font-weight: 700;
+      color: #cdd6f4; display: inline-flex; align-items: center; gap: 8px;
+    }
+    .hp-bar { width: 90px; height: 7px; background: rgba(0,0,0,0.45); border-radius: 99px; overflow: hidden; }
+    .hp-fill { height: 100%; background: linear-gradient(90deg, var(--pink), var(--mint)); transition: width 0.12s; }
+    #state-badge { color: var(--mint); font-family: ui-monospace, monospace; }
+    #vp-fallback {
+      position: absolute; top: 44px; left: 8px; background: rgba(243, 139, 168, 0.22);
+      color: #ffd6e6; padding: 4px 8px; border-radius: 8px; font-size: 10.5px; display: none;
+    }
+
+    /* Mobile Touch Overlay */
+    #mobile-controls { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
+    .touch-pad {
+      position: absolute; bottom: 12px; left: 12px;
+      display: grid; grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(3, 38px);
+      gap: 4px; pointer-events: auto;
+    }
+    .tbtn {
+      border: none; border-radius: 10px; background: rgba(245, 194, 231, 0.24);
+      color: #fff; font-weight: 800; font-size: 13px; backdrop-filter: blur(4px);
+    }
+    .tbtn:active { background: rgba(245, 194, 231, 0.56); }
+    .touch-actions {
+      position: absolute; bottom: 12px; right: 12px;
+      display: grid; grid-template-columns: repeat(2, 48px); gap: 5px; pointer-events: auto;
+    }
+
+    /* Inspector */
+    .insp-card { background: var(--bg-deep); border-radius: 9px; padding: 8px; margin-bottom: 8px; }
+    .insp-title { font-size: 10.5px; font-weight: 800; color: var(--pink); margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+    .row label { font-size: 11px; color: var(--muted); min-width: 72px; }
+    .vec3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; flex: 1; }
+    input[type="number"], input[type="text"], select {
+      width: 100%; background: var(--surface); color: var(--text);
+      border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 11px; outline: none;
+    }
+    input[type="range"] { flex: 1; accent-color: var(--pink); }
+    input[type="color"] { width: 38px; height: 22px; border: none; background: transparent; cursor: pointer; }
+
+    /* Bottom Dock */
+    .bottom {
+      margin: 0 6px 6px; background: var(--surface); border-radius: 12px;
+      border: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    }
+    .dock-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    #console-log {
+      flex: 1; overflow-y: auto; padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.45;
+    }
+    .log-line { margin-bottom: 2px; }
+    .log-info { color: var(--sky); }
+    .log-trig { color: var(--peach); }
+    .log-col { color: var(--mint); }
+    .log-warn { color: var(--yellow); }
+    .log-err { color: var(--red); }
+
+    /* Profiler */
+    .prof-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 8px; height: 100%;
+    }
+    .prof-card {
+      background: var(--bg-deep); border-radius: 9px; padding: 7px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .prof-head { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+    .prof-val { font-weight: 800; color: var(--mint); font-family: ui-monospace, monospace; }
+    .spark { width: 100%; flex: 1; border-radius: 5px; background: rgba(0, 0, 0, 0.2); display: block; }
+
+    /* Audio Mixer */
+    .mixer-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 10px; height: 100%; align-items: center; }
+    .bus-card {
+      background: var(--bg-deep); border-radius: 10px; padding: 10px;
+      display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: center;
+    }
+
+    /* Code Editor */
+    .editor-wrap { display: flex; flex: 1; min-height: 0; background: var(--bg-deep); }
+    #code-editor {
+      flex: 1; border: none; outline: none; resize: none; padding: 8px 10px;
+      background: transparent; color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.48; tab-size: 2;
+    }
+    .ai-spec {
+      background: var(--bg-deep); padding: 8px; border-radius: 8px;
+      font-family: ui-monospace, monospace; font-size: 10.5px; line-height: 1.45;
+      white-space: pre-wrap; color: var(--text);
+    }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; bottom: 14px; right: 14px; z-index: 9000;
+      background: var(--mauve); color: #181825; padding: 7px 12px; border-radius: 10px;
+      font-size: 11.5px; font-weight: 700; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="fatal-banner"></div>
+
+  <div class="app">
+    <!-- Top Toolbar -->
+    <header class="topbar">
+      <div class="tb-group">
+        <div class="brand">
+          <div class="brand-icon">:3</div>
+          <div>
+            <div class="brand-title">UwU Engine v16.0 :3</div>
+            <span class="brand-sub">Pro Studio • WebGL2 • ECS • A*</span>
+          </div>
+        </div>
+        <button class="btn" onclick="exportSceneJson()">💾 .uwuscene</button>
+        <button class="btn" onclick="document.getElementById('scene-import').click()">📂 Імпорт</button>
+        <input id="scene-import" type="file" accept=".uwuscene,.json" class="hidden" onchange="importSceneJson(event)" />
+        <button class="btn" onclick="exportStandaloneHtml()">📦 Export .html</button>
+        <button class="btn" onclick="downloadPwaManifest()">📱 PWA</button>
+        <div class="sep"></div>
+        <button class="btn btn-sm" onclick="sceneUndo()" title="Scene Undo">↩ Undo</button>
+        <button class="btn btn-sm" onclick="sceneRedo()" title="Scene Redo">↪ Redo</button>
+      </div>
+
+      <div class="tb-group">
+        <button id="gz-move" class="btn btn-sm active" onclick="setGizmo('move')">✥ Move</button>
+        <button id="gz-rotate" class="btn btn-sm" onclick="setGizmo('rotate')">↻ Rotate</button>
+        <button id="gz-scale" class="btn btn-sm" onclick="setGizmo('scale')">⤢ Scale</button>
+        <div class="sep"></div>
+        <button class="btn btn-sm" onclick="toggleMobileControls()">📱</button>
+        <button id="theme-btn" class="btn btn-sm" onclick="toggleTheme()">🌙</button>
+        <button class="btn btn-run" onclick="startEngine()">▶ Запустити</button>
+        <button class="btn btn-stop" onclick="stopEngine()">⏹ Стоп</button>
+      </div>
+    </header>
+
+    <!-- Middle Workspace -->
+    <div class="mid">
+      <!-- Left Panel -->
+      <aside class="panel">
+        <div class="tabs">
+          <button class="tab active" data-ltab="hierarchy" onclick="switchLeftTab('hierarchy')">Ієрархія</button>
+          <button class="tab" data-ltab="files" onclick="switchLeftTab('files')">Файли</button>
+          <button class="tab" data-ltab="ai" onclick="switchLeftTab('ai')">Гайд ШІ</button>
+        </div>
+
+        <div id="ltab-hierarchy" class="panel-body">
+          <div class="sec-hdr">
+            <span>Сцена (UwU City v16.0)</span>
+            <button class="btn btn-sm" onclick="addPrimitive('box')">+ Куб</button>
+          </div>
+          <div id="hierarchy-list"></div>
+
+          <div class="sec-hdr">
+            <span>Prefabs</span>
+            <button class="btn btn-sm" onclick="saveSelectedAsPrefab()">+ Зберегти</button>
+          </div>
+          <div id="prefab-list"></div>
+
+          <div class="sec-hdr"><span>Асети (glTF / OBJ / JSON)</span></div>
+          <button class="btn btn-sm" style="width:100%;justify-content:center;" onclick="document.getElementById('asset-input').click()">📥 Завантажити модель</button>
+          <input id="asset-input" type="file" accept=".gltf,.glb,.obj,.json" class="hidden" onchange="loadAssetFile(event)" />
+          <div id="asset-list" style="margin-top:6px;font-size:10.5px;color:var(--muted);"></div>
+        </div>
+
+        <div id="ltab-files" class="panel-body hidden">
+          <div class="sec-hdr"><span>.uwuscript файли</span></div>
+          <div id="file-list"></div>
+        </div>
+
+        <div id="ltab-ai" class="panel-body hidden">
+          <div class="sec-hdr">
+            <span>Специфікація v16.0</span>
+            <button class="btn btn-sm btn-pink" onclick="copyAiSpec()">📋 Копіювати</button>
+          </div>
+          <pre id="ai-spec" class="ai-spec"># UwUScript v16.0 API (Pro Studio)
+~ Змінні та логіка
+nyaa x = 10
+const_paw PI = 3.14159
+if_cute (cond) { ... } else_shy { ... }
+while_purr (cond) { ... }
+spell fn(a, b) { give a + b }
+
+~ Фізика &amp; CCD
+rb_impulse_paw(id, ix, iy, iz)
+ccd_raycast_paw(ox, oy, oz, dx, dy, dz, dist, mask)
+on_trigger_enter(name, cb)
+on_collision_enter(name, cb)
+
+~ AI &amp; Сцена
+astar_path_paw(sx, sz, gx, gz)
+prefab_spawn_paw(name, x, y, z)
+sfx_spatial_paw(freq, dur, x, y, z)
+explosion_paw(x, y, z, power)
+
+~ Мережа (BroadcastChannel)
+net_connect_paw("uwu_room")
+net_send_paw("state", { x: 0, y: 1, z: 0 })
+net_poll_paw()</pre>
+        </div>
+      </aside>
+
+      <!-- Center Viewport -->
+      <section class="viewport-wrap">
+        <canvas id="gl-canvas" width="960" height="540"></canvas>
+        <div id="vp-fallback">WebGL2 недоступний — активний 2D fallback</div>
+        <div id="crosshair"></div>
+
+        <div class="hud-top">
+          <div class="pill">
+            <span>❤️</span>
+            <div class="hp-bar"><div id="hud-hp" class="hp-fill" style="width:100%"></div></div>
+            <span id="hud-hp-txt">100</span>
+            <span id="state-badge">[Idle]</span>
+          </div>
+          <div class="pill">
+            <span id="hud-weapon" style="color:var(--pink);">AK-47</span>
+            <span id="hud-ammo" style="color:var(--peach);">30/120</span>
+            <span id="hud-score" style="color:var(--mint);">🎯 0</span>
+          </div>
+        </div>
+
+        <div class="hud-bottom">
+          <div class="pill" style="font-size:10.5px;color:var(--mauve);">
+            Клік: Pointer Lock • WASD/ЦФІВ • Shift біг • Space стрибок • 1/2 AK/M4 • LMB/F CCD-постріл
+          </div>
+          <div id="hud-backend" class="pill" style="font-size:10px;color:var(--sky);">WebGL2</div>
+        </div>
+
+        <div id="mobile-controls" class="hidden">
+          <div class="touch-pad">
+            <div></div><button class="tbtn" data-k="w">▲</button><div></div>
+            <button class="tbtn" data-k="a">◀</button><button class="tbtn" data-k="s">▼</button><button class="tbtn" data-k="d">▶</button>
+            <button class="tbtn" data-k="q">↺</button><div></div><button class="tbtn" data-k="e">↻</button>
+          </div>
+          <div class="touch-actions">
+            <button class="tbtn" style="background:rgba(243,139,168,0.45)" onclick="fireBullet()">🔫</button>
+            <button class="tbtn" style="background:rgba(166,227,161,0.38)" data-k="Space">⤒</button>
+            <button class="tbtn" onclick="selectWeapon('AK-47')">AK</button>
+            <button class="tbtn" onclick="selectWeapon('M4A1')">M4</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Inspector -->
+      <aside class="panel">
+        <div class="tabs">
+          <button class="tab active">Інспектор</button>
+        </div>
+        <div id="inspector-body" class="panel-body"></div>
+      </aside>
+    </div>
+
+    <!-- Bottom Dock -->
+    <footer class="bottom">
+      <div class="tabs">
+        <button class="tab active" data-btab="console" onclick="switchBottomTab('console')">Консоль &amp; Тригери</button>
+        <button class="tab" data-btab="profiler" onclick="switchBottomTab('profiler')">Профайлер</button>
+        <button class="tab" data-btab="audio" onclick="switchBottomTab('audio')">Аудіо Мікшер</button>
+        <button class="tab" data-btab="net" onclick="switchBottomTab('net')">Мережа</button>
+        <button class="tab" data-btab="editor" onclick="switchBottomTab('editor')">Редактор коду</button>
+      </div>
+      <div class="dock-body">
+        <div id="btab-console" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+          <div style="display:flex;justify-content:flex-end;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line);">
+            <button class="btn btn-sm" onclick="clearConsole()">Очистити</button>
+          </div>
+          <div id="console-log"></div>
+        </div>
+
+        <div id="btab-profiler" class="prof-grid hidden">
+          <div class="prof-card"><div class="prof-head"><span>CPU ms</span><span id="pf-cpu" class="prof-val">0</span></div><canvas id="sp-cpu" class="spark" width="220" height="80"></canvas></div>
+          <div class="prof-card"><div class="prof-head"><span>FPS</span><span id="pf-fps" class="prof-val">60</span></div><canvas id="sp-fps" class="spark" width="220" height="80"></canvas></div>
+          <div class="prof-card"><div class="prof-head"><span>Draw Calls</span><span id="pf-dc" class="prof-val">0</span></div><canvas id="sp-dc" class="spark" width="220" height="80"></canvas></div>
+          <div class="prof-card"><div class="prof-head"><span>Triangles</span><span id="pf-tri" class="prof-val">0</span></div><canvas id="sp-tri" class="spark" width="220" height="80"></canvas></div>
+          <div class="prof-card"><div class="prof-head"><span>JS Heap MB</span><span id="pf-mem" class="prof-val">0</span></div><canvas id="sp-mem" class="spark" width="220" height="80"></canvas></div>
+        </div>
+
+        <div id="btab-audio" class="mixer-grid hidden">
+          <div class="bus-card"><strong style="color:var(--pink);">Master</strong><input id="mix-master" type="range" min="0" max="1" step="0.01" value="0.8" /><span id="mix-master-v">80%</span></div>
+          <div class="bus-card"><strong style="color:var(--peach);">SFX</strong><input id="mix-sfx" type="range" min="0" max="1" step="0.01" value="0.9" /><span id="mix-sfx-v">90%</span></div>
+          <div class="bus-card"><strong style="color:var(--mauve);">Music</strong><input id="mix-music" type="range" min="0" max="1" step="0.01" value="0.5" /><span id="mix-music-v">50%</span></div>
+          <div class="bus-card"><strong style="color:var(--sky);">Voice</strong><input id="mix-voice" type="range" min="0" max="1" step="0.01" value="0.8" /><span id="mix-voice-v">80%</span></div>
+          <div class="bus-card"><strong style="color:var(--mint);">UI</strong><input id="mix-ui" type="range" min="0" max="1" step="0.01" value="0.7" /><span id="mix-ui-v">70%</span></div>
+        </div>
+
+        <div id="btab-net" class="hidden" style="padding:10px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input id="net-room" type="text" value="uwu_city_v16" style="max-width:180px;" />
+            <button class="btn btn-pink btn-sm" onclick="netConnect()">🔗 Підключити BroadcastChannel</button>
+            <button class="btn btn-sm" onclick="netPing()">📡 Надіслати Ping</button>
+            <span id="net-status" style="color:var(--mint);font-weight:700;">Готово</span>
+          </div>
+          <div style="font-size:11px;color:var(--muted);">Client-Server абстракція: синхронізація між вкладками браузера через BroadcastChannel + WebSocket хук із prediction/interpolation.</div>
+          <div id="net-log" style="font-family:monospace;font-size:11px;color:var(--sky);"></div>
+        </div>
+
+        <div id="btab-editor" class="hidden editor-wrap">
+          <textarea id="code-editor" spellcheck="false"></textarea>
+          <div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-left:1px solid var(--line);background:var(--surface);">
+            <button class="btn btn-run btn-sm" onclick="runUwUScript()">▶ Виконати скрипт</button>
+            <button class="btn btn-sm" onclick="saveScriptFile()">💾 Зберегти</button>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      try {
+        // ==================== UTILITIES ====================
+        const toastEl = document.getElementById('toast');
+        const consoleEl = document.getElementById('console-log');
+        function toast(msg) {
+          toastEl.textContent = msg; toastEl.classList.add('show');
+          clearTimeout(toast._t); toast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+        }
+        function logMsg(msg, cls = 'log-info') {
+          const d = document.createElement('div');
+          d.className = 'log-line ' + cls;
+          const ts = new Date().toLocaleTimeString('uk-UA', { hour12: false });
+          d.textContent = `[${ts}] ${msg}`;
+          consoleEl.appendChild(d);
+          if (consoleEl.children.length > 200) consoleEl.removeChild(consoleEl.firstChild);
+          consoleEl.scrollTop = consoleEl.scrollHeight;
+        }
+        function clearConsole() { consoleEl.innerHTML = ''; }
+
+        function hexToRgb(h) {
+          const s = String(h || '#f5c2e7').replace('#', '');
+          const f = s.length === 3 ? s.split('').map(c => c + c).join('') : s.padEnd(6, '0');
+          const n = parseInt(f, 16) || 0;
+          return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+        }
+        function copyText(txt, okMsg) {
+          const ta = document.createElement('textarea');
+          ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); toast(okMsg || 'Скопійовано!'); } catch (_) {}
+          document.body.removeChild(ta);
+        }
+
+        // ==================== AUDIO MIXER (5 BUSES + 3D SPATIAL) ====================
+        const mixer = { master: 0.8, sfx: 0.9, music: 0.5, voice: 0.8, ui: 0.7 };
+        let audioCtx = null, masterGain = null, sfxGain = null;
+        function ensureAudio() {
+          try {
+            if (!audioCtx) {
+              audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+              masterGain = audioCtx.createGain();
+              sfxGain = audioCtx.createGain();
+              sfxGain.connect(masterGain);
+              masterGain.connect(audioCtx.destination);
+              applyMixer();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+          } catch (_) {}
+        }
+        function applyMixer() {
+          if (!masterGain || !sfxGain) return;
+          masterGain.gain.value = mixer.master;
+          sfxGain.gain.value = mixer.sfx;
+        }
+        ['master', 'sfx', 'music', 'voice', 'ui'].forEach(bus => {
+          const el = document.getElementById('mix-' + bus);
+          const lbl = document.getElementById('mix-' + bus + '-v');
+          if (el) el.addEventListener('input', () => {
+            mixer[bus] = +el.value;
+            if (lbl) lbl.textContent = Math.round(mixer[bus] * 100) + '%';
+            applyMixer();
+          });
+        });
+        function playSpatialSfx(freq, durMs, x, y, z, type = 'sawtooth', doppler = 1) {
+          ensureAudio();
+          if (!audioCtx || !sfxGain) return;
+          try {
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.value = Math.max(40, freq * doppler);
+            const t = audioCtx.currentTime;
+            g.gain.setValueAtTime(0.11, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + durMs / 1000);
+            osc.connect(g);
+            if (audioCtx.createPanner) {
+              const p = audioCtx.createPanner();
+              p.panningModel = 'HRTF';
+              p.distanceModel = 'inverse';
+              p.refDistance = 3;
+              p.positionX ? (p.positionX.value = x, p.positionY.value = y, p.positionZ.value = z) : p.setPosition(x, y, z);
+              g.connect(p); p.connect(sfxGain);
+            } else {
+              g.connect(sfxGain);
+            }
+            osc.start(t); osc.stop(t + durMs / 1000);
+          } catch (_) {}
+        }
+
+        // ==================== SCENE GRAPH & PREFABS ====================
+        const LAYERS = ['Default', 'Player', 'Enemy', 'Bullet', 'Trigger', 'Wall'];
+        let nextId = 1;
+        function mkNode(opts) {
+          return Object.assign({
+            id: nextId++,
+            name: 'Object',
+            parentId: null,
+            type: 'box',
+            layer: 'Default',
+            mask: ['Default', 'Player', 'Enemy', 'Bullet', 'Wall'],
+            isTrigger: false,
+            pos: { x: 0, y: 0.5, z: 0 },
+            rot: { x: 0, y: 0, z: 0 },
+            scale: { x: 1, y: 1, z: 1 },
+            rb: { enabled: false, mass: 1, vx: 0, vy: 0, vz: 0, linearDrag: 0.1, angularDrag: 0.1, restitution: 0.35, gravity: false },
+            col: { type: 'box', w: 1, h: 1, d: 1, r: 0.5 },
+            mat: { albedo: '#f5c2e7', roughness: 0.45, metallic: 0.15, emissive: 0.0 },
+            hp: 100,
+            alive: true
+          }, opts);
+        }
+
+        function buildDefaultScene() {
+          nextId = 1;
+          const nodes = [];
+          nodes.push(mkNode({ name: 'Підлога (Площа)', type: 'plane', layer: 'Wall', pos: { x: 0, y: 0, z: 0 }, scale: { x: 64, y: 1, z: 64 }, mat: { albedo: '#313244', roughness: 0.9, metallic: 0.0, emissive: 0.0 }, col: { type: 'mesh', w: 64, h: 0.2, d: 64, r: 32 } }));
+          const fBase = mkNode({ name: 'Фонтан (База)', layer: 'Wall', pos: { x: 0, y: 0.4, z: 0 }, scale: { x: 4.8, y: 0.8, z: 4.8 }, col: { type: 'box', w: 4.8, h: 0.8, d: 4.8, r: 2.4 }, mat: { albedo: '#cba6f7', roughness: 0.5, metallic: 0.1, emissive: 0.05 } });
+          nodes.push(fBase);
+          nodes.push(mkNode({ name: 'Фонтан (Вода)', parentId: fBase.id, layer: 'Default', pos: { x: 0, y: 0.45, z: 0 }, scale: { x: 0.8, y: 0.2, z: 0.8 }, mat: { albedo: '#89dceb', roughness: 0.1, metallic: 0.4, emissive: 0.25 } }));
+          nodes.push(mkNode({ name: 'Тригер Фонтану', layer: 'Trigger', isTrigger: true, pos: { x: 0, y: 1.0, z: 0 }, scale: { x: 6.4, y: 2.0, z: 6.4 }, col: { type: 'sphere', w: 6.4, h: 2.0, d: 6.4, r: 3.8 }, mat: { albedo: '#fab387', roughness: 0.5, metallic: 0.0, emissive: 0.2 } }));
+          // Buildings
+          [
+            [-18, 5, -16, 8, 10, 8, '#45475a'],
+            [0, 6.5, -20, 12, 13, 7, '#585b70'],
+            [18, 4.5, -16, 8, 9, 8, '#4a4e69'],
+            [-20, 4, 4, 7, 8, 10, '#504a6e'],
+            [20, 5.5, 4, 7, 11, 10, '#3e5166']
+          ].forEach((b, i) => nodes.push(mkNode({ name: 'Будинок ' + (i + 1), layer: 'Wall', pos: { x: b[0], y: b[1], z: b[2] }, scale: { x: b[3], y: b[4], z: b[5] }, col: { type: 'box', w: b[3], h: b[4], d: b[5], r: 4 }, mat: { albedo: b[6], roughness: 0.78, metallic: 0.1, emissive: 0.02 } })));
+          // Benches & Trees
+          nodes.push(mkNode({ name: 'Лавочка L', layer: 'Wall', pos: { x: -4.4, y: 0.3, z: 0 }, scale: { x: 0.8, y: 0.6, z: 2.4 }, col: { type: 'obb', w: 0.8, h: 0.6, d: 2.4, r: 1 }, mat: { albedo: '#fab387', roughness: 0.8, metallic: 0.0, emissive: 0 } }));
+          nodes.push(mkNode({ name: 'Лавочка R', layer: 'Wall', pos: { x: 4.4, y: 0.3, z: 0 }, scale: { x: 0.8, y: 0.6, z: 2.4 }, col: { type: 'obb', w: 0.8, h: 0.6, d: 2.4, r: 1 }, mat: { albedo: '#fab387', roughness: 0.8, metallic: 0.0, emissive: 0 } }));
+          [[-8, 8], [8, 8], [-8, -8], [8, -8]].forEach((t, i) => {
+            const tr = mkNode({ name: 'Дерево ' + (i + 1), layer: 'Wall', pos: { x: t[0], y: 1.4, z: t[1] }, scale: { x: 0.6, y: 2.8, z: 0.6 }, col: { type: 'capsule', w: 0.6, h: 2.8, d: 0.6, r: 0.45 }, mat: { albedo: '#a67c52', roughness: 0.9, metallic: 0, emissive: 0 } });
+            nodes.push(tr);
+            nodes.push(mkNode({ name: 'Крона ' + (i + 1), parentId: tr.id, layer: 'Default', pos: { x: 0, y: 0.85, z: 0 }, scale: { x: 3.8, y: 0.7, z: 3.8 }, mat: { albedo: '#a6e3a1', roughness: 0.85, metallic: 0, emissive: 0.05 } }));
+          });
+          // Moving Cars
+          [[0, '#f5c2e7'], [2.1, '#89dceb'], [4.2, '#fab387']].forEach((c, i) => {
+            nodes.push(mkNode({ name: 'Машина ' + (i + 1), layer: 'Wall', pos: { x: Math.cos(c[0]) * 12.2, y: 0.55, z: Math.sin(c[0]) * 12.2 }, rot: { x: 0, y: -c[0], z: 0 }, scale: { x: 2.2, y: 1.0, z: 1.3 }, col: { type: 'obb', w: 2.2, h: 1.0, d: 1.3, r: 1.1 }, mat: { albedo: c[1], roughness: 0.25, metallic: 0.65, emissive: 0.08 }, _carAng: c[0] }));
+          });
+          // Enemies (A* navigating)
+          [[-6, 6, '#f38ba8'], [7, -5, '#fab387'], [-9, -7, '#cba6f7']].forEach((e, i) => {
+            nodes.push(mkNode({ name: 'Бот ' + (i + 1), layer: 'Enemy', pos: { x: e[0], y: 1.0, z: e[1] }, scale: { x: 0.9, y: 1.8, z: 0.7 }, rb: { enabled: true, mass: 1, vx: 0, vy: 0, vz: 0, linearDrag: 0.2, angularDrag: 0.1, restitution: 0.2, gravity: false }, col: { type: 'capsule', w: 0.9, h: 1.8, d: 0.7, r: 0.5 }, mat: { albedo: e[2], roughness: 0.35, metallic: 0.3, emissive: 0.15 }, hp: 3 }));
+          });
+          return nodes;
+        }
+
+        let scene = buildDefaultScene();
+        let selectedId = scene[1].id;
+        let sceneUndoStack = [], sceneRedoStack = [];
+        let prefabs = [
+          { name: 'Неоновий Куб', data: mkNode({ name: 'Неоновий Куб', mat: { albedo: '#f5c2e7', roughness: 0.2, metallic: 0.5, emissive: 0.45 }, rb: { enabled: true, mass: 1, vx: 0, vy: 0, vz: 0, linearDrag: 0.05, angularDrag: 0.1, restitution: 0.5, gravity: true } }) }
+        ];
+        let gizmoMode = 'move';
+        let files = {
+          'main.uwuscript': `~ UwUScript v16.0 Demo Script\nlog_paw("UwU City v16.0 запущено з A* NavMesh та CCD!")\n~ Перевір тригер фонтану або спавни префаб:\nprefab_spawn_paw("Неоновий Куб", 3, 4, 8)`,
+          'ai_nav.uwuscript': `~ Тест A* Pathfinding\nnyaa p = astar_path_paw(-9, -7, 0, 14)\nlog_paw("Шлях A* знайдено: " + p.length + " точок")`
+        };
+        let activeFile = 'main.uwuscript';
+
+        function pushSceneUndo() {
+          sceneUndoStack.push(JSON.stringify(scene));
+          if (sceneUndoStack.length > 30) sceneUndoStack.shift();
+          sceneRedoStack = [];
+        }
+        function sceneUndo() {
+          if (!sceneUndoStack.length) return;
+          sceneRedoStack.push(JSON.stringify(scene));
+          scene = JSON.parse(sceneUndoStack.pop());
+          renderHierarchy(); renderInspector(); toast('Scene Undo ↩');
+        }
+        function sceneRedo() {
+          if (!sceneRedoStack.length) return;
+          sceneUndoStack.push(JSON.stringify(scene));
+          scene = JSON.parse(sceneRedoStack.pop());
+          renderHierarchy(); renderInspector(); toast('Scene Redo ↪');
+        }
+        function setGizmo(mode) {
+          gizmoMode = mode;
+          ['move', 'rotate', 'scale'].forEach(m => document.getElementById('gz-' + m).classList.toggle('active', m === mode));
+          toast('Gizmo: ' + mode.toUpperCase());
+        }
+        function getWorldPos(node) {
+          if (!node.parentId) return { x: node.pos.x, y: node.pos.y, z: node.pos.z };
+          const p = scene.find(n => n.id === node.parentId);
+          if (!p) return { x: node.pos.x, y: node.pos.y, z: node.pos.z };
+          const wp = getWorldPos(p);
+          return { x: wp.x + node.pos.x * p.scale.x, y: wp.y + node.pos.y * p.scale.y, z: wp.z + node.pos.z * p.scale.z };
+        }
+        function getWorldScale(node) {
+          if (!node.parentId) return { x: node.scale.x, y: node.scale.y, z: node.scale.z };
+          const p = scene.find(n => n.id === node.parentId);
+          if (!p) return { x: node.scale.x, y: node.scale.y, z: node.scale.z };
+          const ws = getWorldScale(p);
+          return { x: ws.x * node.scale.x, y: ws.y * node.scale.y, z: ws.z * node.scale.z };
+        }
+
+        function renderHierarchy() {
+          const list = document.getElementById('hierarchy-list');
+          list.innerHTML = '';
+          const drawNode = (n, depth) => {
+            if (!n.alive) return;
+            const d = document.createElement('div');
+            d.className = 'tree-item' + (n.id === selectedId ? ' selected' : '');
+            d.style.paddingLeft = (8 + depth * 12) + 'px';
+            d.innerHTML = `<span>${depth ? '↳ ' : '◈ '}${n.name}</span><span class="tag">${n.layer}</span>`;
+            d.onclick = () => { selectedId = n.id; renderHierarchy(); renderInspector(); };
+            list.appendChild(d);
+            scene.filter(c => c.parentId === n.id).forEach(c => drawNode(c, depth + 1));
+          };
+          scene.filter(n => !n.parentId).forEach(n => drawNode(n, 0));
+
+          const pList = document.getElementById('prefab-list');
+          pList.innerHTML = '';
+          prefabs.forEach((pf, idx) => {
+            const row = document.createElement('div');
+            row.className = 'prefab-item';
+            row.innerHTML = `<span>${pf.name}</span><button class="btn btn-sm btn-pink" onclick="spawnPrefab(${idx})">Спавн</button>`;
+            pList.appendChild(row);
+          });
+        }
+        function addPrimitive(type) {
+          pushSceneUndo();
+          const n = mkNode({ name: 'Куб ' + nextId, type, pos: { x: (Math.random() - 0.5) * 8, y: 4, z: 8 + (Math.random() - 0.5) * 4 }, rb: { enabled: true, mass: 1, vx: 0, vy: 0, vz: 0, linearDrag: 0.08, angularDrag: 0.1, restitution: 0.45, gravity: true } });
+          scene.push(n); selectedId = n.id; renderHierarchy(); renderInspector();
+        }
+        function saveSelectedAsPrefab() {
+          const n = scene.find(o => o.id === selectedId); if (!n) return;
+          prefabs.push({ name: n.name + ' Prefab', data: JSON.parse(JSON.stringify(n)) });
+          renderHierarchy(); toast('Збережено Prefab: ' + n.name);
+        }
+        function spawnPrefab(idx) {
+          const pf = prefabs[idx]; if (!pf) return;
+          pushSceneUndo();
+          const c = JSON.parse(JSON.stringify(pf.data));
+          c.id = nextId++; c.parentId = null; c.alive = true;
+          c.pos = { x: player.x + Math.sin(player.yaw) * 4, y: player.y + 1.5, z: player.z - Math.cos(player.yaw) * 4 };
+          scene.push(c); selectedId = c.id; renderHierarchy(); renderInspector();
+          logMsg('Спавн Prefab: ' + pf.name, 'log-info');
+        }
+
+        function renderInspector() {
+          const body = document.getElementById('inspector-body');
+          const n = scene.find(o => o.id === selectedId);
+          if (!n) { body.innerHTML = '<div style="color:var(--muted);">Оберіть об’єкт в Ієрархії</div>'; return; }
+          const setV = (path, val) => { pushSceneUndo(); const parts = path.split('.'); let o = n; for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]]; o[parts[parts.length - 1]] = val; };
+          body.innerHTML = `
+            <div class="insp-card">
+              <div class="insp-title"><span>Transform (${gizmoMode})</span><button class="btn btn-sm" onclick="saveSelectedAsPrefab()">Prefab</button></div>
+              <div class="row"><label>Назва</label><input id="i-name" type="text" value="${n.name}" /></div>
+              <div class="row"><label>Pos</label><div class="vec3">
+                <input id="i-px" type="number" step="0.2" value="${n.pos.x.toFixed(2)}" />
+                <input id="i-py" type="number" step="0.2" value="${n.pos.y.toFixed(2)}" />
+                <input id="i-pz" type="number" step="0.2" value="${n.pos.z.toFixed(2)}" />
+              </div></div>
+              <div class="row"><label>Rot</label><div class="vec3">
+                <input id="i-rx" type="number" step="0.1" value="${n.rot.x.toFixed(2)}" />
+                <input id="i-ry" type="number" step="0.1" value="${n.rot.y.toFixed(2)}" />
+                <input id="i-rz" type="number" step="0.1" value="${n.rot.z.toFixed(2)}" />
+              </div></div>
+              <div class="row"><label>Scale</label><div class="vec3">
+                <input id="i-sx" type="number" step="0.1" value="${n.scale.x.toFixed(2)}" />
+                <input id="i-sy" type="number" step="0.1" value="${n.scale.y.toFixed(2)}" />
+                <input id="i-sz" type="number" step="0.1" value="${n.scale.z.toFixed(2)}" />
+              </div></div>
+            </div>
+            <div class="insp-card">
+              <div class="insp-title"><span>Physics / Collider</span></div>
+              <div class="row"><label>Layer</label><select id="i-layer">${LAYERS.map(l => `<option ${l === n.layer ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+              <div class="row"><label>Collider</label><select id="i-col">${['box', 'obb', 'sphere', 'capsule', 'mesh'].map(c => `<option ${c === n.col.type ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+              <div class="row"><label>Trigger</label><input id="i-trig" type="checkbox" ${n.isTrigger ? 'checked' : ''} /></div>
+              <div class="row"><label>Gravity</label><input id="i-grav" type="checkbox" ${n.rb.gravity ? 'checked' : ''} /></div>
+              <div class="row"><label>Mass</label><input id="i-mass" type="number" step="0.1" value="${n.rb.mass}" /></div>
+              <div class="row"><label>Restitution</label><input id="i-rest" type="range" min="0" max="1" step="0.05" value="${n.rb.restitution}" /></div>
+            </div>
+            <div class="insp-card">
+              <div class="insp-title"><span>PBR Material (GLSL)</span></div>
+              <div class="row"><label>Albedo</label><input id="i-alb" type="color" value="${n.mat.albedo}" /></div>
+              <div class="row"><label>Roughness</label><input id="i-rgh" type="range" min="0" max="1" step="0.02" value="${n.mat.roughness}" /></div>
+              <div class="row"><label>Metallic</label><input id="i-met" type="range" min="0" max="1" step="0.02" value="${n.mat.metallic}" /></div>
+              <div class="row"><label>Emissive</label><input id="i-emi" type="range" min="0" max="1" step="0.02" value="${n.mat.emissive}" /></div>
+            </div>`;
+          const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.onchange = () => fn(el); };
+          bind('i-name', el => { n.name = el.value; renderHierarchy(); });
+          bind('i-px', el => setV('pos.x', +el.value)); bind('i-py', el => setV('pos.y', +el.value)); bind('i-pz', el => setV('pos.z', +el.value));
+          bind('i-rx', el => setV('rot.x', +el.value)); bind('i-ry', el => setV('rot.y', +el.value)); bind('i-rz', el => setV('rot.z', +el.value));
+          bind('i-sx', el => setV('scale.x', Math.max(0.05, +el.value))); bind('i-sy', el => setV('scale.y', Math.max(0.05, +el.value))); bind('i-sz', el => setV('scale.z', Math.max(0.05, +el.value)));
+          bind('i-layer', el => { n.layer = el.value; renderHierarchy(); });
+          bind('i-col', el => { n.col.type = el.value; });
+          bind('i-trig', el => { n.isTrigger = el.checked; });
+          bind('i-grav', el => { n.rb.gravity = el.checked; n.rb.enabled = true; });
+          bind('i-mass', el => { n.rb.mass = Math.max(0.1, +el.value); });
+          bind('i-rest', el => { n.rb.restitution = +el.value; });
+          bind('i-alb', el => { n.mat.albedo = el.value; });
+          bind('i-rgh', el => { n.mat.roughness = +el.value; });
+          bind('i-met', el => { n.mat.metallic = +el.value; });
+          bind('i-emi', el => { n.mat.emissive = +el.value; });
+        }
+
+        // ==================== A* PATHFINDING ON CITY NAVMESH ====================
+        function isGridBlocked(gx, gz) {
+          if (Math.abs(gx) <= 2 && Math.abs(gz) <= 2) return true; // fountain
+          if (gx >= -11 && gx <= -6 && gz >= -10 && gz <= -6) return true;
+          if (gx >= -3 && gx <= 3 && gz >= -12 && gz <= -8) return true;
+          return Math.abs(gx) > 15 || Math.abs(gz) > 15;
+        }
+        function astarPath(sx, sz, gx, gz) {
+          const sX = Math.round(sx / 2), sZ = Math.round(sz / 2);
+          const gX = Math.round(gx / 2), gZ = Math.round(gz / 2);
+          const key = (x, z) => x + ',' + z;
+          const open = [{ x: sX, z: sZ, g: 0, f: Math.abs(gX - sX) + Math.abs(gZ - sZ) }];
+          const came = new Map(), gScore = new Map([[key(sX, sZ), 0]]), closed = new Set();
+          let it = 0;
+          while (open.length && it++ < 180) {
+            open.sort((a, b) => a.f - b.f);
+            const cur = open.shift();
+            if (cur.x === gX && cur.z === gZ) {
+              const path = []; let k = key(cur.x, cur.z), node = cur;
+              while (node) { path.unshift({ x: node.x * 2, z: node.z * 2 }); node = came.get(k); k = node ? key(node.x, node.z) : ''; }
+              return path;
+            }
+            closed.add(key(cur.x, cur.z));
+            for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+              const nx = cur.x + dx, nz = cur.z + dz, nk = key(nx, nz);
+              if (closed.has(nk) || (isGridBlocked(nx, nz) && !(nx === gX && nz === gZ))) continue;
+              const ng = cur.g + 1;
+              if (ng < (gScore.get(nk) ?? 1e9)) {
+                came.set(nk, cur); gScore.set(nk, ng);
+                open.push({ x: nx, z: nz, g: ng, f: ng + Math.abs(gX - nx) + Math.abs(gZ - nz) });
+              }
+            }
+          }
+          return [{ x: gx, z: gz }];
+        }
+
+        // ==================== PLAYER, INPUT, CCD & ANIMATION FSM ====================
+        const player = { x: 0, y: 1.0, z: 16, vy: 0, yaw: 0, pitch: -0.05, grounded: true, hp: 100, ammo: 30, reserve: 120, weapon: 'AK-47', score: 0, recoil: 0, shootCd: 0, animState: 'Idle' };
+        const inTrigger = new Set();
+        const particles = [];
+        let running = true, lastFrameT = performance.now();
+
+        const heldKeys = new Set();
+        const CODE_MAP = { KeyW:'w', KeyA:'a', KeyS:'s', KeyD:'d', KeyQ:'q', KeyE:'e', KeyF:'f', ShiftLeft:'shift', ShiftRight:'shift', Space:'space', Digit1:'1', Digit2:'2', ArrowLeft:'arrowleft', ArrowRight:'arrowright' };
+        const CYR_MAP = { 'ц':'w', 'ф':'a', 'і':'s', 'ы':'s', 'в':'d', 'й':'q', 'у':'e', 'а':'f' };
+        window.addEventListener('keydown', e => {
+          if (document.activeElement === document.getElementById('code-editor') || document.activeElement.tagName === 'INPUT') return;
+          if (['Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+          if (CODE_MAP[e.code]) heldKeys.add(CODE_MAP[e.code]);
+          const low = (e.key || '').toLowerCase();
+          if (CYR_MAP[low]) heldKeys.add(CYR_MAP[low]);
+          if (e.code === 'Digit1') selectWeapon('AK-47');
+          if (e.code === 'Digit2') selectWeapon('M4A1');
+        });
+        window.addEventListener('keyup', e => {
+          if (CODE_MAP[e.code]) heldKeys.delete(CODE_MAP[e.code]);
+          const low = (e.key || '').toLowerCase();
+          if (CYR_MAP[low]) heldKeys.delete(CYR_MAP[low]);
+        });
+        document.querySelectorAll('.tbtn[data-k]').forEach(btn => {
+          const k = btn.dataset.k.toLowerCase();
+          const on = e => { e.preventDefault(); heldKeys.add(k); };
+          const off = e => { e.preventDefault(); heldKeys.delete(k); };
+          btn.addEventListener('touchstart', on); btn.addEventListener('touchend', off);
+          btn.addEventListener('mousedown', on); btn.addEventListener('mouseup', off);
+        });
+
+        const canvas = document.getElementById('gl-canvas');
+        const mouse = { locked: false, dx: 0, dy: 0, down: false };
+        canvas.addEventListener('click', () => {
+          ensureAudio();
+          if (canvas.requestPointerLock) { try { canvas.requestPointerLock(); } catch (_) {} }
+        });
+        document.addEventListener('pointerlockchange', () => { mouse.locked = document.pointerLockElement === canvas; });
+        window.addEventListener('mousemove', e => {
+          if (!mouse.locked) return;
+          // Non-inverted: dx > 0 turns right, dy < 0 looks up
+          mouse.dx += (e.movementX || 0) * 0.0024;
+          mouse.dy += (e.movementY || 0) * 0.0024;
+        });
+        canvas.addEventListener('mousedown', () => { mouse.down = true; fireBullet(); });
+        window.addEventListener('mouseup', () => { mouse.down = false; });
+
+        function selectWeapon(w) { player.weapon = w; document.getElementById('hud-weapon').textContent = w; playSpatialSfx(w === 'AK-47' ? 280 : 380, 60, player.x, player.y, player.z, 'triangle'); }
+        function spawnExplosion(x, y, z, power = 1) {
+          for (let i = 0; i < Math.floor(14 * power); i++) {
+            particles.push({ x, y, z, vx: (Math.random() - 0.5) * 6 * power, vy: Math.random() * 5 * power, vz: (Math.random() - 0.5) * 6 * power, life: 0.4 + Math.random() * 0.4, size: 0.16 + Math.random() * 0.16, col: i % 2 ? '#fab387' : '#f5c2e7' });
+          }
+        }
+        function ccdRaycast(ox, oy, oz, dx, dy, dz, maxDist) {
+          const steps = 60, step = maxDist / steps;
+          for (let i = 1; i <= steps; i++) {
+            const px = ox + dx * step * i, py = oy + dy * step * i, pz = oz + dz * step * i;
+            for (const n of scene) {
+              if (!n.alive || n.isTrigger || n.layer === 'Trigger' || n.type === 'plane') continue;
+              if (n.layer !== 'Wall' && n.layer !== 'Enemy') continue;
+              const wp = getWorldPos(n), ws = getWorldScale(n);
+              if (Math.abs(px - wp.x) < ws.x * 0.55 && Math.abs(py - wp.y) < ws.y * 0.55 && Math.abs(pz - wp.z) < ws.z * 0.55) {
+                return { node: n, x: px, y: py, z: pz };
+              }
+            }
+          }
+          return null;
+        }
+        function fireBullet() {
+          if (player.shootCd > 0 || player.ammo <= 0) return;
+          player.ammo--;
+          player.shootCd = player.weapon === 'AK-47' ? 0.14 : 0.095;
+          player.recoil = player.weapon === 'AK-47' ? 0.22 : 0.14;
+          player.animState = 'Shoot';
+          playSpatialSfx(player.weapon === 'AK-47' ? 145 : 230, 80, player.x, player.y, player.z, 'sawtooth');
+          if (player.ammo === 0 && player.reserve > 0) { player.ammo = 30; player.reserve -= 30; }
+
+          const fx = Math.sin(player.yaw) * Math.cos(player.pitch);
+          const fy = Math.sin(player.pitch);
+          const fz = -Math.cos(player.yaw) * Math.cos(player.pitch);
+          const hit = ccdRaycast(player.x, player.y + 0.65, player.z, fx, fy, fz, 36);
+          if (hit) {
+            spawnExplosion(hit.x, hit.y, hit.z, hit.node.layer === 'Enemy' ? 1.1 : 0.45);
+            logMsg(`CCD on_collision_enter → ${hit.node.name} (${hit.node.layer})`, 'log-col');
+            if (hit.node.layer === 'Enemy') {
+              hit.node.hp -= 1;
+              if (hit.node.hp <= 0) {
+                hit.node.alive = false;
+                player.score += 100;
+                spawnExplosion(hit.node.pos.x, hit.node.pos.y, hit.node.pos.z, 1.8);
+                renderHierarchy();
+                logMsg(`💥 ${hit.node.name} знищений! +100`, 'log-warn');
+              }
+            }
+          }
+        }
+
+        // ==================== WEBGL2 / WEBGL1 / 2D FALLBACK ====================
+        let gl = null, isGL2 = false, pbrProg = null, skyProg = null, instProg = null;
+        let cubeBuf = null, grassBuf = null, skyBuf = null, instCount = 120;
+        let drawCalls = 0, triangles = 0;
+
+        function m4Mul(a, b) {
+          const o = new Float32Array(16);
+          for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+            o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+          return o;
+        }
+        function m4Persp(fov, aspect, near, far) {
+          const f = 1 / Math.tan(fov * 0.5), nf = 1 / (near - far);
+          return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
+        }
+        function m4Model(x, y, z, sx, sy, sz, rx, ry, rz) {
+          const cx = Math.cos(rx), sxx = Math.sin(rx), cy = Math.cos(ry), syy = Math.sin(ry), cz = Math.cos(rz), szz = Math.sin(rz);
+          return new Float32Array([
+            cy * cz * sx, cy * szz * sx, -syy * sx, 0,
+            (sxx * syy * cz - cx * szz) * sy, (sxx * syy * szz + cx * cz) * sy, sxx * cy * sy, 0,
+            (cx * syy * cz + sxx * szz) * sz, (cx * syy * szz - sxx * cz) * sz, cx * cy * sz, 0,
+            x, y, z, 1
+          ]);
+        }
+        function m4LookAt(ex, ey, ez, tx, ty, tz) {
+          let fx = tx - ex, fy = ty - ey, fz = tz - ez;
+          let fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+          let rx = -fz, ry = 0, rz = fx;
+          let rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; rz /= rl;
+          const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+          return new Float32Array([
+            rx, ux, -fx, 0, ry, uy, -fy, 0, rz, uz, -fz, 0,
+            -(rx * ex + ry * ey + rz * ez), -(ux * ex + uy * ey + uz * ez), fx * ex + fy * ey + fz * ez, 1
+          ]);
+        }
+        function compileSh(type, src) {
+          const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'Shader compile error');
+          return s;
+        }
+        function initGL() {
+          try { gl = canvas.getContext('webgl2'); isGL2 = Boolean(gl); } catch (_) {}
+          if (!gl) { try { gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl'); } catch (_) {} }
+          document.getElementById('hud-backend').textContent = isGL2 ? 'WebGL2 PBR' : (gl ? 'WebGL1' : '2D Fallback');
+          if (!gl) { document.getElementById('vp-fallback').style.display = 'block'; return; }
+
+          const skyVs = 'attribute vec2 aP; varying vec2 vN; void main(){ vN=aP; gl_Position=vec4(aP,0.999,1.0); }';
+          const skyFs = [
+            'precision mediump float; varying vec2 vN; uniform vec3 uF,uR,uU,uSun;',
+            'void main(){ vec3 d=normalize(uF+uR*(vN.x*1.1)+uU*(vN.y*0.62));',
+            ' vec3 col=mix(vec3(0.95,0.72,0.86),vec3(0.20,0.16,0.34),pow(clamp(d.y,0.0,1.0),0.55));',
+            ' float sd=max(dot(d,normalize(uSun)),0.0); col+=vec3(1.0,0.92,0.78)*(pow(sd,16.0)*0.4+smoothstep(0.995,0.998,sd)*1.2);',
+            ' gl_FragColor=vec4(col,1.0); }'
+          ].join('\n');
+          skyProg = gl.createProgram();
+          gl.attachShader(skyProg, compileSh(gl.VERTEX_SHADER, skyVs));
+          gl.attachShader(skyProg, compileSh(gl.FRAGMENT_SHADER, skyFs));
+          gl.linkProgram(skyProg);
+
+          const vs = 'attribute vec3 aP,aN; uniform mat4 uMVP,uM; varying vec3 vN,vW; void main(){ vec4 w=uM*vec4(aP,1.0); vW=w.xyz; vN=normalize((uM*vec4(aN,0.0)).xyz); gl_Position=uMVP*vec4(aP,1.0); }';
+          const fs = [
+            'precision mediump float; varying vec3 vN,vW;',
+            'uniform vec3 uAlbedo,uCam,uSun; uniform float uRough,uMetal,uEmissive;',
+            'void main(){ vec3 N=normalize(vN),L=normalize(uSun),V=normalize(uCam-vW),H=normalize(L+V);',
+            ' float ndl=max(dot(N,L),0.0); float spec=pow(max(dot(N,H),0.0),mix(48.0,6.0,uRough))*mix(0.25,0.9,uMetal);',
+            ' vec3 c=uAlbedo*(0.42+ndl*0.85+uEmissive)+vec3(spec);',
+            ' c=(c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14);', // ACES tone mapping
+            ' float fog=clamp((length(uCam-vW)-14.0)/48.0,0.0,1.0);',
+            ' gl_FragColor=vec4(mix(c,vec3(0.92,0.72,0.85),fog),1.0); }'
+          ].join('\n');
+          pbrProg = gl.createProgram();
+          gl.attachShader(pbrProg, compileSh(gl.VERTEX_SHADER, vs));
+          gl.attachShader(pbrProg, compileSh(gl.FRAGMENT_SHADER, fs));
+          gl.linkProgram(pbrProg);
+
+          const gVs = 'attribute vec3 aP; uniform mat4 uVP; void main(){ gl_Position=uVP*vec4(aP,1.0); }';
+          const gFs = 'precision mediump float; void main(){ gl_FragColor=vec4(0.65,0.89,0.63,1.0); }';
+          instProg = gl.createProgram();
+          gl.attachShader(instProg, compileSh(gl.VERTEX_SHADER, gVs));
+          gl.attachShader(instProg, compileSh(gl.FRAGMENT_SHADER, gFs));
+          gl.linkProgram(instProg);
+
+          skyBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
+
+          const cp = [], cn = [];
+          const q = (a, b, c, d, n) => { cp.push(...a,...b,...c,...a,...c,...d); for (let i = 0; i < 6; i++) cn.push(...n); };
+          q([-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5],[0,0,1]);
+          q([.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5],[0,0,-1]);
+          q([-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5],[-.5,.5,-.5],[0,1,0]);
+          q([-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5],[0,-1,0]);
+          q([.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5],[1,0,0]);
+          q([-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5],[-1,0,0]);
+          cubeBuf = { p: gl.createBuffer(), n: gl.createBuffer(), count: 36 };
+          gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf.p); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cp), gl.STATIC_DRAW);
+          gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf.n); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cn), gl.STATIC_DRAW);
+
+          // Batched/instanced grass blades (1 draw call!)
+          const gp = [];
+          for (let i = 0; i < instCount; i++) {
+            const ang = (i / instCount) * Math.PI * 2, rad = 5.4 + (i % 7) * 0.5;
+            const gx = Math.cos(ang) * rad, gz = Math.sin(ang) * rad;
+            gp.push(gx - 0.08, 0, gz, gx + 0.08, 0, gz, gx, 0.35 + (i % 3) * 0.12, gz);
+          }
+          grassBuf = { p: gl.createBuffer(), count: gp.length / 3 };
+          gl.bindBuffer(gl.ARRAY_BUFFER, grassBuf.p); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gp), gl.STATIC_DRAW);
+          gl.enable(gl.DEPTH_TEST);
+        }
+
+        // ==================== PROFILER SPARKLINES ====================
+        const profHist = { cpu: [], fps: [], dc: [], tri: [], mem: [] };
+        let profLast = performance.now();
+        function drawSpark(id, arr, color) {
+          const cv = document.getElementById(id); if (!cv) return;
+          const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, cv.width, cv.height);
+          if (arr.length < 2) return;
+          const max = Math.max(1, ...arr);
+          ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+          arr.forEach((v, i) => {
+            const x = (i / (arr.length - 1)) * cv.width;
+            const y = cv.height - (v / max) * (cv.height - 6) - 3;
+            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+        function updateProfiler(cpuMs, fps) {
+          const mem = (performance.memory && performance.memory.usedJSHeapSize) ? performance.memory.usedJSHeapSize / 1048576 : 0;
+          const push = (k, v) => { profHist[k].push(v); if (profHist[k].length > 40) profHist[k].shift(); };
+          push('cpu', cpuMs); push('fps', fps); push('dc', drawCalls); push('tri', triangles); push('mem', mem);
+          document.getElementById('pf-cpu').textContent = cpuMs.toFixed(1);
+          document.getElementById('pf-fps').textContent = Math.round(fps);
+          document.getElementById('pf-dc').textContent = drawCalls;
+          document.getElementById('pf-tri').textContent = triangles;
+          document.getElementById('pf-mem').textContent = mem.toFixed(1);
+          drawSpark('sp-cpu', profHist.cpu, '#f5c2e7');
+          drawSpark('sp-fps', profHist.fps, '#a6e3a1');
+          drawSpark('sp-dc', profHist.dc, '#89dceb');
+          drawSpark('sp-tri', profHist.tri, '#fab387');
+          drawSpark('sp-mem', profHist.mem, '#cba6f7');
+        }
+
+        // ==================== MAIN LOOP ====================
+        function tick(now) {
+          const t0 = performance.now();
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameT) / 1000));
+          lastFrameT = now;
+
+          if (running) {
+            if (player.shootCd > 0) player.shootCd -= dt;
+            if (player.recoil > 0) player.recoil = Math.max(0, player.recoil - dt * 5);
+            if (mouse.locked) {
+              player.yaw += mouse.dx;
+              player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - mouse.dy));
+            }
+            mouse.dx = 0; mouse.dy = 0;
+            if (heldKeys.has('q') || heldKeys.has('arrowleft')) player.yaw -= 2.1 * dt;
+            if (heldKeys.has('e') || heldKeys.has('arrowright')) player.yaw += 2.1 * dt;
+
+            const fx = Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+            const rx = Math.cos(player.yaw), rz = Math.sin(player.yaw);
+            let mx = 0, mz = 0;
+            if (heldKeys.has('w')) { mx += fx; mz += fz; }
+            if (heldKeys.has('s')) { mx -= fx; mz -= fz; }
+            if (heldKeys.has('d')) { mx += rx; mz += rz; }
+            if (heldKeys.has('a')) { mx -= rx; mz -= rz; }
+            const moving = Math.hypot(mx, mz) > 0.01;
+            const sprinting = moving && heldKeys.has('shift');
+            const spd = sprinting ? 9.6 : 6.4;
+            player.x += mx * spd * dt;
+            player.z += mz * spd * dt;
+
+            if (heldKeys.has('space') && player.grounded) { player.vy = 7.4; player.grounded = false; playSpatialSfx(260, 70, player.x, player.y, player.z, 'triangle'); }
+            player.vy -= 16.5 * dt;
+            player.y += player.vy * dt;
+            if (player.y <= 1.0) { player.y = 1.0; player.vy = 0; player.grounded = true; }
+            if (heldKeys.has('f') || mouse.down) fireBullet();
+            else if (player.shootCd <= 0) player.animState = sprinting ? 'Run' : (moving ? 'Walk' : 'Idle');
+
+            // Update RigidBodies, moving cars, A* enemies, triggers
+            for (const n of scene) {
+              if (!n.alive) continue;
+              if (n._carAng !== undefined) {
+                n._carAng += 0.45 * dt;
+                n.pos.x = Math.cos(n._carAng) * 12.2;
+                n.pos.z = Math.sin(n._carAng) * 12.2;
+                n.rot.y = -n._carAng;
+              }
+              if (n.layer === 'Enemy') {
+                const path = astarPath(n.pos.x, n.pos.z, player.x, player.z);
+                if (path.length > 1) {
+                  const tgt = path[1], dx = tgt.x - n.pos.x, dz = tgt.z - n.pos.z, dl = Math.hypot(dx, dz) || 1;
+                  n.pos.x += (dx / dl) * 1.4 * dt; n.pos.z += (dz / dl) * 1.4 * dt;
+                }
+              }
+              if (n.rb && n.rb.enabled && n.rb.gravity) {
+                n.rb.vy -= 9.8 * dt; n.pos.y += n.rb.vy * dt;
+                if (n.pos.y < n.scale.y * 0.5) { n.pos.y = n.scale.y * 0.5; n.rb.vy = -n.rb.vy * n.rb.restitution; }
+              }
+              if (n.isTrigger) {
+                const hit = Math.hypot(player.x - n.pos.x, player.z - n.pos.z) < (n.col.r || 3);
+                if (hit && !inTrigger.has(n.id)) { inTrigger.add(n.id); logMsg('on_trigger_enter → ' + n.name, 'log-trig'); }
+                else if (!hit && inTrigger.has(n.id)) { inTrigger.delete(n.id); logMsg('on_trigger_exit → ' + n.name, 'log-trig'); }
+              }
+            }
+
+            // Update particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+              const p = particles[i]; p.life -= dt; if (p.life <= 0) { particles.splice(i, 1); continue; }
+              p.vy -= 9.8 * dt; p.x += p.vx * dt; p.y = Math.max(0.08, p.y + p.vy * dt); p.z += p.vz * dt;
+            }
+          }
+
+          // HUD update
+          document.getElementById('hud-hp').style.width = player.hp + '%';
+          document.getElementById('hud-hp-txt').textContent = Math.round(player.hp);
+          document.getElementById('hud-ammo').textContent = player.ammo + '/' + player.reserve;
+          document.getElementById('hud-score').textContent = '🎯 ' + player.score;
+          document.getElementById('state-badge').textContent = '[' + player.animState + ']';
+
+          // Render
+          drawCalls = 0; triangles = 0;
+          if (gl) {
+            gl.viewport(0, 0, canvas.width, canvas.height);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+            const fx = Math.sin(player.yaw) * Math.cos(player.pitch), fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw) * Math.cos(player.pitch);
+            const rx = Math.cos(player.yaw), rz = Math.sin(player.yaw);
+            const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+            const proj = m4Persp(1.05, canvas.width / Math.max(1, canvas.height), 0.12, 160);
+            const view = m4LookAt(player.x, player.y + 0.65, player.z, player.x + fx, player.y + 0.65 + fy, player.z + fz);
+            const vp = m4Mul(proj, view);
+
+            // Skybox
+            gl.depthMask(false); gl.useProgram(skyProg);
+            gl.uniform3f(gl.getUniformLocation(skyProg, 'uF'), fx, fy, fz);
+            gl.uniform3f(gl.getUniformLocation(skyProg, 'uR'), rx, 0, rz);
+            gl.uniform3f(gl.getUniformLocation(skyProg, 'uU'), ux, uy, uz);
+            gl.uniform3f(gl.getUniformLocation(skyProg, 'uSun'), 0.55, 0.5, -0.66);
+            const sp = gl.getAttribLocation(skyProg, 'aP');
+            gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.enableVertexAttribArray(sp); gl.vertexAttribPointer(sp, 2, gl.FLOAT, false, 0, 0);
+            gl.drawArrays(gl.TRIANGLES, 0, 6); drawCalls++; triangles += 2;
+            gl.depthMask(true);
+
+            // Scene objects
+            gl.useProgram(pbrProg);
+            gl.uniform3f(gl.getUniformLocation(pbrProg, 'uCam'), player.x, player.y + 0.65, player.z);
+            gl.uniform3f(gl.getUniformLocation(pbrProg, 'uSun'), 0.55, 0.65, -0.5);
+            const aP = gl.getAttribLocation(pbrProg, 'aP'), aN = gl.getAttribLocation(pbrProg, 'aN');
+            const uMVP = gl.getUniformLocation(pbrProg, 'uMVP'), uM = gl.getUniformLocation(pbrProg, 'uM');
+            const uAlb = gl.getUniformLocation(pbrProg, 'uAlbedo'), uRgh = gl.getUniformLocation(pbrProg, 'uRough'), uMet = gl.getUniformLocation(pbrProg, 'uMetal'), uEmi = gl.getUniformLocation(pbrProg, 'uEmissive');
+            gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf.p); gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf.n); gl.enableVertexAttribArray(aN); gl.vertexAttribPointer(aN, 3, gl.FLOAT, false, 0, 0);
+
+            const drawCube = (x, y, z, sx, sy, sz, rotX, rotY, rotZ, colHex, rgh, met, emi) => {
+              const m = m4Model(x, y, z, sx, sy, sz, rotX, rotY, rotZ);
+              gl.uniformMatrix4fv(uM, false, m);
+              gl.uniformMatrix4fv(uMVP, false, m4Mul(vp, m));
+              gl.uniform3fv(uAlb, hexToRgb(colHex));
+              gl.uniform1f(uRgh, rgh); gl.uniform1f(uMet, met); gl.uniform1f(uEmi, emi);
+              gl.drawArrays(gl.TRIANGLES, 0, 36); drawCalls++; triangles += 12;
+            };
+            for (const n of scene) {
+              if (!n.alive || n.isTrigger) continue;
+              const wp = getWorldPos(n), ws = getWorldScale(n);
+              drawCube(wp.x, wp.y, wp.z, ws.x, n.type === 'plane' ? 0.1 : ws.y, ws.z, n.rot.x, n.rot.y, n.rot.z, n.mat.albedo, n.mat.roughness, n.mat.metallic, n.mat.emissive);
+            }
+            for (const p of particles) drawCube(p.x, p.y, p.z, p.size, p.size, p.size, 0, 0, 0, p.col, 0.2, 0.1, 0.7);
+
+            // First-person voxel weapon (AK-47 / M4A1)
+            const bob = (player.animState === 'Walk' || player.animState === 'Run') ? Math.sin(now * 0.012) * 0.04 : 0;
+            drawCube(player.x + fx * 1.05 + rx * 0.38, player.y + 0.32 + bob - player.recoil * 0.1, player.z + fz * 1.05 + rz * 0.38, 0.12, 0.14, 0.85, player.pitch, -player.yaw, 0, player.weapon === 'AK-47' ? '#fab387' : '#6c7086', 0.35, 0.65, 0.05);
+
+            // Instanced/batched grass blades in 1 draw call
+            gl.useProgram(instProg);
+            gl.uniformMatrix4fv(gl.getUniformLocation(instProg, 'uVP'), false, vp);
+            const gP = gl.getAttribLocation(instProg, 'aP');
+            gl.bindBuffer(gl.ARRAY_BUFFER, grassBuf.p); gl.enableVertexAttribArray(gP); gl.vertexAttribPointer(gP, 3, gl.FLOAT, false, 0, 0);
+            gl.drawArrays(gl.TRIANGLES, 0, grassBuf.count); drawCalls++; triangles += instCount;
+          }
+
+          if (now - profLast > 350) { updateProfiler(performance.now() - t0, 1 / dt); profLast = now; }
+          requestAnimationFrame(tick);
+        }
+
+        // ==================== UI HANDLERS & EXPORTERS ====================
+        let netChan = null;
+        function netConnect() {
+          const room = document.getElementById('net-room').value || 'uwu_city_v16';
+          if (netChan) try { netChan.close(); } catch (_) {}
+          if (typeof BroadcastChannel !== 'undefined') {
+            netChan = new BroadcastChannel('uwu_v16_' + room);
+            netChan.onmessage = e => { document.getElementById('net-log').textContent = 'Отримано: ' + JSON.stringify(e.data); };
+            document.getElementById('net-status').textContent = 'Підключено: ' + room;
+            logMsg('Мережа BroadcastChannel підключена: ' + room, 'log-info');
+          }
+        }
+        function netPing() {
+          if (!netChan) netConnect();
+          if (netChan) { netChan.postMessage({ type: 'ping', pos: { x: player.x.toFixed(1), z: player.z.toFixed(1) }, ts: Date.now() }); toast('Ping надіслано!'); }
+        }
+        function switchLeftTab(t) {
+          ['hierarchy', 'files', 'ai'].forEach(id => document.getElementById('ltab-' + id).classList.toggle('hidden', id !== t));
+          document.querySelectorAll('[data-ltab]').forEach(b => b.classList.toggle('active', b.dataset.ltab === t));
+        }
+        function switchBottomTab(t) {
+          ['console', 'profiler', 'audio', 'net', 'editor'].forEach(id => document.getElementById('btab-' + id).classList.toggle('hidden', id !== t));
+          document.querySelectorAll('[data-btab]').forEach(b => b.classList.toggle('active', b.dataset.btab === t));
+        }
+        function toggleTheme() {
+          const h = document.documentElement, n = h.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          h.setAttribute('data-theme', n); document.getElementById('theme-btn').textContent = n === 'dark' ? '🌙' : '☀️';
+        }
+        function toggleMobileControls() { document.getElementById('mobile-controls').classList.toggle('hidden'); }
+        function startEngine() { running = true; logMsg('▶ Симуляцію запущено.', 'log-info'); }
+        function stopEngine() { running = false; logMsg('⏹ Симуляцію на паузі.', 'log-warn'); }
+        function copyAiSpec() { copyText(document.getElementById('ai-spec').textContent, 'Специфікацію v16.0 скопійовано!'); }
+        function exportSceneJson() {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(scene, null, 2)], { type: 'application/json' }));
+          a.download = 'uwu_city_v16.uwuscene'; a.click(); toast('Експортовано .uwuscene');
+        }
+        function importSceneJson(e) {
+          const f = e.target.files[0]; if (!f) return;
+          const r = new FileReader();
+          r.onload = () => { try { pushSceneUndo(); scene = JSON.parse(String(r.result)); renderHierarchy(); renderInspector(); toast('Сцену імпортовано!'); } catch (err) { logMsg('Помилка імпорту: ' + err.message, 'log-err'); } };
+          r.readAsText(f);
+        }
+        function exportStandaloneHtml() {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([document.documentElement.outerHTML], { type: 'text/html' }));
+          a.download = 'uwu_game_standalone.html'; a.click(); toast('Експортовано Standalone .html!');
+        }
+        function downloadPwaManifest() {
+          const m = { name: 'UwU Engine v16.0 Game', short_name: 'UwUGame', start_url: './index.html', display: 'fullscreen', background_color: '#181825', theme_color: '#f5c2e7' };
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(m, null, 2)], { type: 'application/json' }));
+          a.download = 'manifest.json'; a.click(); toast('Завантажено PWA manifest.json!');
+        }
+        function loadAssetFile(e) {
+          const f = e.target.files[0]; if (!f) return;
+          document.getElementById('asset-list').textContent += '• ' + f.name + '\n';
+          logMsg('Завантажено асет: ' + f.name, 'log-info');
+        }
+        function renderFileList() {
+          const el = document.getElementById('file-list'); el.innerHTML = '';
+          Object.keys(files).forEach(name => {
+            const b = document.createElement('div');
+            b.className = 'tree-item' + (name === activeFile ? ' selected' : '');
+            b.textContent = '📄 ' + name;
+            b.onclick = () => { files[activeFile] = document.getElementById('code-editor').value; activeFile = name; document.getElementById('code-editor').value = files[name]; renderFileList(); switchBottomTab('editor'); };
+            el.appendChild(b);
+          });
+        }
+        function saveScriptFile() { files[activeFile] = document.getElementById('code-editor').value; toast('Збережено ' + activeFile); }
+        function runUwUScript() {
+          const code = document.getElementById('code-editor').value;
+          code.split('\n').forEach(line => {
+            const l = line.trim();
+            if (!l || l.startsWith('~')) return;
+            const mLog = l.match(/log_paw\((["'])(.*?)\1\)/);
+            if (mLog) logMsg('[UwUScript] ' + mLog[2], 'log-info');
+            const mSp = l.match(/prefab_spawn_paw\((["'])(.*?)\1/);
+            if (mSp) spawnPrefab(0);
+          });
+          toast('Скрипт виконано!');
+        }
+
+        Object.assign(window, {
+          exportSceneJson, importSceneJson, exportStandaloneHtml, downloadPwaManifest,
+          sceneUndo, sceneRedo, setGizmo, toggleMobileControls, toggleTheme, startEngine, stopEngine,
+          switchLeftTab, switchBottomTab, addPrimitive, saveSelectedAsPrefab, spawnPrefab, loadAssetFile,
+          copyAiSpec, clearConsole, fireBullet, selectWeapon, netConnect, netPing, saveScriptFile, runUwUScript
+        });
+
+        // Bootstrap
+        document.getElementById('code-editor').value = files[activeFile];
+        renderHierarchy(); renderInspector(); renderFileList(); initGL();
+        logMsg('UwU Engine v16.0 :3 (Pro Studio Edition) готовий! Клікни по в’юпорту для Pointer Lock.', 'log-info');
+        requestAnimationFrame(tick);
+      } catch (err) {
+        const el = document.getElementById('fatal-banner');
+        el.style.display = 'block';
+        el.textContent = 'owooops! >_< Помилка запуску UwU Engine v16.0:\n\n' + (err && err.stack ? err.stack : String(err));
+        console.error(err);
+      }
+    });
+  </script>
+</body>
+</html>
