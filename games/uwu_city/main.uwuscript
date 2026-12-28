@@ -1,0 +1,12 @@
+~ UwU City v16.0 :3 — Default Open City + A* Bots
+log_paw("UwU City v16.0 запущено з A* NavMesh та CCD!")
+
+on_trigger_enter("Тригер Фонтану", (n) => {
+  sfx_spatial_paw(520, 120, 0, 1, 0, "sine")
+  hud_msg_paw("✨ Біля фонтану UwU!")
+})
+
+on_trigger_exit("Тригер Фонтану", () => {
+  hud_msg_paw("")
+})
+

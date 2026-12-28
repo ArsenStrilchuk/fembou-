@@ -1,0 +1,21 @@
+~ Neon Arena — Хвилі ботів + неонові колони!
+clear_scene_paw(true)
+player_pos_paw(0, 1.2, 12)
+hud_msg_paw("🔫 Neon Arena: знищуй ботів! (Натисни R для нової хвилі)")
+
+for_purr (nyaa i = 0; i < 4; i++) {
+  nyaa ang = (i / 4) * Math.PI * 2 + 0.78
+  spawn_box_paw("Колона " + (i + 1), Math.cos(ang) * 8, 2.5, Math.sin(ang) * 8, 1.6, 5, 1.6, "#cba6f7", { emissive: 0.25 })
+}
+
+spell spawnWave() {
+  for_purr (nyaa i = 0; i < 4; i++) {
+    nyaa a = (i / 4) * Math.PI * 2
+    spawn_enemy_paw("Бот #" + (i + 1), Math.cos(a) * 12, 1.0, Math.sin(a) * 12, 3, "#f38ba8")
+  }
+  log_paw("Хвиля ботів заспавнена!")
+}
+
+spawnWave()
+on_key("r", () => spawnWave())
+

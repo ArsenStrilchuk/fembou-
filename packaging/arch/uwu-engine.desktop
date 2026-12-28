@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=UwU Engine v16.0
+Comment=Pro Studio 3D Game Engine & UwUScript IDE
+Exec=uwu-engine
+Icon=uwu-engine
+Terminal=false
+Type=Application
+Categories=Development;Game;IDE;
+Keywords=game;engine;webgl;uwuscript;3d;
+StartupWMClass=UwU Engine v16.0
+

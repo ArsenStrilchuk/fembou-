@@ -1,9 +1,10 @@
 // UwUScript v16.0 Transpiler & Runtime
-// Supports both UwUScript syntax (nyaa, const_paw, if_cute, spell, etc.) and standard JavaScript.
+// Supports both modern UwUScript v16, legacy maze.js UwUScript (uwu, good_boy, for_paw..in), and standard JS.
 
 (function (global) {
   const KEYWORDS = {
     nyaa: 'let',
+    uwu: 'let',
     const_paw: 'const',
     if_cute: 'if',
     else_shy: 'else',
@@ -12,15 +13,24 @@
     spell: 'function',
     give: 'return',
     true_uwu: 'true',
+    good_boy: 'true',
     false_owo: 'false',
-    null_nya: 'null'
+    bad_boy: 'false',
+    null_nya: 'null',
+    none_paw: 'null'
   };
 
   /**
-   * Transpile UwUScript source to JavaScript while preserving string literals and template strings.
+   * Transpile UwUScript source to JavaScript while preserving string literals and comments.
    */
   function transpileUwUScript(source) {
-    const src = String(source || '');
+    let src = String(source || '');
+    // Support Python/UwU range loop: for_paw i in a..b {
+    src = src.replace(
+      /\bfor_paw\s+([A-Za-z_][\w]*)\s+in\s+([^{}]+?)\.\.([^{}]+?)\s*\{/g,
+      'for (let $1 = ($2); $1 < ($3); $1++) {'
+    );
+
     let out = '';
     let i = 0;
     const n = src.length;
@@ -28,7 +38,6 @@
     while (i < n) {
       const ch = src[i];
 
-      // String literals ('...', "...", `...`)
       if (ch === '"' || ch === "'" || ch === '`') {
         const quote = ch;
         out += ch;
@@ -48,7 +57,6 @@
         continue;
       }
 
-      // UwUScript line comment (~ ...) or JS // comment
       if (ch === '~' || (ch === '/' && src[i + 1] === '/')) {
         out += '//';
         i += ch === '~' ? 1 : 2;
@@ -59,7 +67,6 @@
         continue;
       }
 
-      // JS block comment /* ... */
       if (ch === '/' && src[i + 1] === '*') {
         out += '/*';
         i += 2;
@@ -74,7 +81,6 @@
         continue;
       }
 
-      // Identifiers / keywords
       if (/[A-Za-z_$]/.test(ch)) {
         let j = i + 1;
         while (j < n && /[A-Za-z0-9_$]/.test(src[j])) j++;
@@ -91,13 +97,40 @@
     return out;
   }
 
+  const STD_HELPERS = {
+    PI_NYAN: Math.PI,
+    sin_nyan: Math.sin,
+    cos_nyan: Math.cos,
+    tan_nyan: Math.tan,
+    atan2_nyan: Math.atan2,
+    sqrt_nyan: Math.sqrt,
+    abs_nyan: Math.abs,
+    floor_nyan: Math.floor,
+    ceil_nyan: Math.ceil,
+    round_nyan: Math.round,
+    pow_nyan: Math.pow,
+    min_nyan: Math.min,
+    max_nyan: Math.max,
+    rand_nyan: (max) => Math.floor(Math.random() * max),
+    lerp_paw: (a, b, t) => a + (b - a) * t,
+    clamp_paw: (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
+    len_paw: (v) => (v == null ? 0 : v.length),
+    push_paw: (arr, v) => arr.push(v),
+    pop_paw: (arr) => arr.pop(),
+    vec3_paw: (x = 0, y = 0, z = 0) => ({ x, y, z }),
+    vec3_add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }),
+    vec3_sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }),
+    vec3_len: (a) => Math.hypot(a.x, a.y, a.z)
+  };
+
   function createRuntime(api) {
     const hooks = {
       updates: [],
       keys: new Map(),
       triggerEnter: new Map(),
       triggerExit: new Map(),
-      collisionEnter: new Map()
+      collisionEnter: new Map(),
+      netMessages: []
     };
 
     function resetHooks() {
@@ -106,6 +139,7 @@
       hooks.triggerEnter.clear();
       hooks.triggerExit.clear();
       hooks.collisionEnter.clear();
+      hooks.netMessages = [];
     }
 
     function execute(source) {
@@ -113,7 +147,9 @@
       const jsCode = transpileUwUScript(source);
 
       const sandboxApi = {
+        ...STD_HELPERS,
         ...api,
+        sfx_paw: (freq, dur, type) => api.sfx_spatial_paw(freq, dur, 0, 1, 0, type),
         on_start: (fn) => { if (typeof fn === 'function') fn(); },
         on_update: (fn) => { if (typeof fn === 'function') hooks.updates.push(fn); },
         on_key: (key, fn) => {
@@ -131,6 +167,9 @@
         },
         on_collision_enter: (name, fn) => {
           if (typeof fn === 'function') hooks.collisionEnter.set(String(name), fn);
+        },
+        on_net_message: (fn) => {
+          if (typeof fn === 'function') hooks.netMessages.push(fn);
         }
       };
 
@@ -181,6 +220,12 @@
       }
     }
 
+    function emitNetMessage(msg) {
+      for (let i = 0; i < hooks.netMessages.length; i++) {
+        try { hooks.netMessages[i](msg); } catch (err) { api.log_paw('on_net_message error: ' + err.message, 'log-err'); }
+      }
+    }
+
     return {
       execute,
       tick,
@@ -188,6 +233,7 @@
       emitTriggerEnter,
       emitTriggerExit,
       emitCollisionEnter,
+      emitNetMessage,
       resetHooks
     };
   }

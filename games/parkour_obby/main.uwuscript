@@ -1,0 +1,38 @@
+~ Parkour Obby — Платформи, рухомі куби та фінішний тригер!
+clear_scene_paw(true)
+player_pos_paw(0, 1.5, 14)
+hud_msg_paw("🏃 Дійди по платформах до фінішу!")
+
+nyaa colors = ["#f5c2e7", "#cba6f7", "#89dceb", "#a6e3a1", "#fab387"]
+nyaa platforms = []
+
+for_purr (nyaa i = 0; i < 6; i++) {
+  nyaa px = (i % 2 === 0 ? -1.8 : 1.8)
+  nyaa py = 1.2 + i * 1.1
+  nyaa pz = 10 - i * 3.6
+  nyaa id = spawn_box_paw("Платформа " + (i + 1), px, py, pz, 2.8, 0.5, 2.8, colors[i % 5])
+  platforms.push({ id: id, baseX: px, phase: i * 0.9 })
+}
+
+spawn_box_paw("Фініш", 0, 7.6, -12, 4.5, 0.6, 4.5, "#f9e2af", { emissive: 0.45 })
+spawn_trigger_paw("Фініш Тригер", 0, 8.6, -12, 2.8, "#a6e3a1")
+
+nyaa t = 0
+on_update((dt) => {
+  t += dt
+  for_purr (nyaa i = 0; i < platforms.length; i++) {
+    nyaa p = platforms[i]
+    nyaa cur = get_pos_paw(p.id)
+    if_cute (cur) {
+      set_pos_paw(p.id, p.baseX + Math.sin(t * 1.4 + p.phase) * 1.4, cur.y, cur.z)
+    }
+  }
+})
+
+on_trigger_enter("Фініш Тригер", () => {
+  player_score_paw(500)
+  explosion_paw(0, 9, -12, 2.0)
+  sfx_spatial_paw(660, 220, 0, 9, -12, "triangle")
+  hud_msg_paw("🏆 ПЕРЕМОГА! +500 очок!")
+})
+

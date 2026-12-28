@@ -1,0 +1,69 @@
+~ UwU Crystal Clash — Повноцінна 3D Мультиплеєр Гра (PvP + Кристал + Джамп-пади)
+clear_scene_paw(true)
+net_connect_paw("uwu_arena_pvp")
+
+~ Випадкова точка спавну по колу арени
+nyaa spawnAng = rand_nyan(360) * PI_NYAN / 180
+player_pos_paw(cos_nyan(spawnAng) * 11, 1.3, sin_nyan(spawnAng) * 11)
+player_hp_paw(100)
+
+~ Центральний подіум та кристал
+spawn_box_paw("Подіум", 0, 0.4, 0, 5.5, 0.8, 5.5, "#313244", { emissive: 0.1 })
+spawn_sphere_paw("Енерго Кристал", 0, 2.3, 0, 0.75, "#f5c2e7", { emissive: 0.75 })
+spawn_trigger_paw("Тригер Кристалу", 0, 2.0, 0, 2.2, "#f5c2e7")
+
+~ 4 неонові укриття-колони навколо центру
+const_paw PILLAR_COLS = ["#cba6f7", "#89dceb", "#fab387", "#a6e3a1"]
+for_paw i in 0..4 {
+  nyaa a = i * (PI_NYAN / 2) + 0.78
+  spawn_box_paw("Колона " + (i + 1), cos_nyan(a) * 7.5, 1.6, sin_nyan(a) * 7.5, 2.0, 3.2, 2.0, PILLAR_COLS[i], { emissive: 0.22 })
+}
+
+~ 2 Джамп-пади з боків арени
+spawn_box_paw("Джамп-пад L", -10, 0.25, 0, 2.4, 0.5, 2.4, "#a6e3a1", { emissive: 0.45 })
+spawn_trigger_paw("Батут L", -10, 1.0, 0, 1.8, "#a6e3a1")
+
+spawn_box_paw("Джамп-пад R", 10, 0.25, 0, 2.4, 0.5, 2.4, "#89dceb", { emissive: 0.45 })
+spawn_trigger_paw("Батут R", 10, 1.0, 0, 1.8, "#89dceb")
+
+hud_msg_paw("🌐 PvP Арена: стріляй у гравців (LMB/F) та збирай Кристал!")
+
+nyaa t = 0
+nyaa crystalCd = 0
+on_update((dt) => {
+  t += dt
+  if_cute (crystalCd > 0) { crystalCd -= dt }
+  set_pos_paw("Енерго Кристал", 0, 2.3 + sin_nyan(t * 2.8) * 0.35, 0)
+  set_rot_paw("Енерго Кристал", 0, t * 2.2, 0)
+})
+
+on_trigger_enter("Тригер Кристалу", () => {
+  if_cute (crystalCd <= 0) {
+    crystalCd = 4.0
+    player_score_paw(50)
+    explosion_paw(0, 2.3, 0, 1.5)
+    sfx_paw(640, 180, "triangle")
+    net_send_paw("crystal", { msg: "Захопив Кристал! +50" })
+    hud_msg_paw("💎 Кристал захоплено! +50 очок")
+  }
+})
+
+on_trigger_enter("Батут L", () => {
+  nyaa p = player_pos_paw()
+  player_pos_paw(p.x + 2.5, 6.8, p.z)
+  sfx_paw(420, 140, "sine")
+})
+
+on_trigger_enter("Батут R", () => {
+  nyaa p = player_pos_paw()
+  player_pos_paw(p.x - 2.5, 6.8, p.z)
+  sfx_paw(420, 140, "sine")
+})
+
+on_net_message((msg) => {
+  if_cute (msg.type === "crystal" && msg.data) {
+    explosion_paw(0, 2.3, 0, 1.2)
+    hud_msg_paw("💎 Інший гравець захопив Кристал!")
+  }
+})
+

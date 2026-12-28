@@ -1,0 +1,64 @@
+~ Maze 3D (WebGL2 PBR) — переписана версія maze.js на новий рушій UwU Engine v16.0!
+~ Знайди вихід із лабіринту та збирай кристали (підтримує мультиплеєр).
+
+clear_scene_paw(true)
+hud_msg_paw("🏰 Maze 3D: знайди золотий вихід із лабіринту!")
+
+const_paw CELL = 3.0
+const_paw WALL_COLORS = ["", "#9c9a8d", "#6f7f84", "#837d69"]
+const_paw MAZE = [
+  [1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,2,0,0,0,3,0,1],
+  [1,0,1,0,2,0,1,1,3,0,1],
+  [1,0,1,0,0,0,0,0,0,0,1],
+  [1,0,1,2,2,1,0,3,3,0,1],
+  [1,0,0,0,0,1,0,0,0,0,1],
+  [1,2,2,0,3,3,0,1,2,0,1],
+  [1,0,0,0,0,0,0,1,0,0,1],
+  [1,0,1,1,2,0,2,1,0,3,1],
+  [1,0,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,1,1,1]
+]
+
+nyaa rows = len_paw(MAZE)
+nyaa cols = len_paw(MAZE[0])
+nyaa offX = -(cols * CELL) / 2
+nyaa offZ = -(rows * CELL) / 2
+
+for_paw r in 0..rows {
+  for_paw c in 0..cols {
+    nyaa w = MAZE[r][c]
+    if_cute (w > 0) {
+      nyaa wx = offX + c * CELL
+      nyaa wz = offZ + r * CELL
+      spawn_box_paw("Стіна_" + r + "_" + c, wx, 1.8, wz, CELL, 3.6, CELL, WALL_COLORS[w])
+    }
+  }
+}
+
+~ Старт гравця в клітинці (1, 1)
+player_pos_paw(offX + 1 * CELL, 1.2, offZ + 1 * CELL)
+
+~ Золотий фініш у протилежному куті (9, 9)
+nyaa exitX = offX + 9 * CELL
+nyaa exitZ = offZ + 9 * CELL
+spawn_sphere_paw("Портал Виходу", exitX, 1.5, exitZ, 0.85, "#f9e2af", { emissive: 0.7 })
+spawn_trigger_paw("Вихід Лабіринту", exitX, 1.5, exitZ, 2.0, "#a6e3a1")
+
+~ Охоронець лабіринту
+spawn_enemy_paw("Мінотавр", offX + 5 * CELL, 1.0, offZ + 5 * CELL, 4, "#f38ba8")
+
+nyaa t = 0
+on_update((dt) => {
+  t += dt
+  set_pos_paw("Портал Виходу", exitX, 1.5 + sin_nyan(t * 2.5) * 0.3, exitZ)
+  set_rot_paw("Портал Виходу", 0, t * 2.0, 0)
+})
+
+on_trigger_enter("Вихід Лабіринту", () => {
+  player_score_paw(1000)
+  explosion_paw(exitX, 2.0, exitZ, 2.2)
+  sfx_paw(660, 240, "triangle")
+  hud_msg_paw("🏆 Лабіринт пройдено! +1000 очок!")
+})
+

@@ -1,0 +1,41 @@
+name: Build UwU Engine (Arch Linux & Windows)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Windows EXE
+        shell: pwsh
+        run: ./packaging/windows/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UwU-Engine-Windows
+          path: dist/UwU-Engine.exe
+
+  build-arch:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build deps
+        run: pacman -Syu --noconfirm --needed base-devel python pyside6 qt6-webengine
+      - name: Build Arch package
+        run: |
+          useradd -m builder
+          chown -R builder:builder .
+          su builder -c "cd packaging/arch && makepkg -s"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UwU-Engine-ArchLinux
+          path: packaging/arch/*.pkg.tar.zst
+

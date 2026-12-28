@@ -1,0 +1,32 @@
+# Maintainer: UwU Studio
+pkgname=uwu-engine
+pkgver=16.0.0
+pkgrel=1
+pkgdesc="UwU Engine v16.0 :3 — Pro Studio 3D Game Engine with UwUScript & AI SDK"
+arch=('any')
+url="https://github.com/uwu-studio/uwu-engine"
+license=('MIT')
+depends=('python' 'pyside6' 'qt6-webengine')
+
+package() {
+  cd "$startdir/../.."
+  install -dm755 "$pkgdir/usr/share/$pkgname"
+  cp -r src games assets AI_GUIDE.md uwu_cli.py "$pkgdir/usr/share/$pkgname/"
+
+  install -dm755 "$pkgdir/usr/bin"
+  cat > "$pkgdir/usr/bin/uwu-engine" << 'EOF'
+#!/bin/sh
+exec python3 /usr/share/uwu-engine/src/desktop/app.py "$@"
+EOF
+  chmod +x "$pkgdir/usr/bin/uwu-engine"
+
+  cat > "$pkgdir/usr/bin/uwu-cli" << 'EOF'
+#!/bin/sh
+exec python3 /usr/share/uwu-engine/uwu_cli.py "$@"
+EOF
+  chmod +x "$pkgdir/usr/bin/uwu-cli"
+
+  install -Dm644 packaging/arch/uwu-engine.desktop "$pkgdir/usr/share/applications/uwu-engine.desktop"
+  install -Dm644 assets/uwu-icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/uwu-engine.svg"
+}
+

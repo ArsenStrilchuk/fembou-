@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>UwU Cyber Clash — RTX 3D Capture Point (.uwuscript + Firebase)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100vw; height: 100vh; overflow: hidden; background: #0b0b14; color: #cdd6f4; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; }
+    #game-canvas { width: 100vw; height: 100vh; display: block; cursor: crosshair; }
+
+    #crosshair {
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: 20px; height: 20px; pointer-events: none; z-index: 5;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ""; position: absolute; background: rgba(255, 255, 255, 0.94);
+      border-radius: 2px; box-shadow: 0 0 8px rgba(245, 194, 231, 0.9);
+    }
+    #crosshair::before { left: 9px; top: 0; width: 2px; height: 20px; }
+    #crosshair::after { top: 9px; left: 0; width: 20px; height: 2px; }
+
+    /* Sniper Scope Overlay */
+    #scope-overlay {
+      position: fixed; inset: 0; pointer-events: none; z-index: 4; display: none;
+      background: radial-gradient(circle, transparent 28%, rgba(5, 5, 12, 0.94) 48%);
+    }
+    #scope-overlay::before, #scope-overlay::after {
+      content: ""; position: fixed; background: rgba(243, 139, 168, 0.65);
+    }
+    #scope-overlay::before { left: 50%; top: 0; width: 1px; height: 100vh; }
+    #scope-overlay::after { top: 50%; left: 0; height: 1px; width: 100vw; }
+
+    /* HUD */
+    .hud-top { position: fixed; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; z-index: 6; gap: 8px; flex-wrap: wrap; }
+    .hud-bottom { position: fixed; bottom: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 6; }
+    .pill {
+      background: rgba(17, 17, 27, 0.8); backdrop-filter: blur(10px);
+      border: 1px solid rgba(245, 194, 231, 0.28); border-radius: 12px;
+      padding: 6px 12px; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 9px;
+    }
+    .hp-bar { width: 110px; height: 9px; background: rgba(255,255,255,0.1); border-radius: 99px; overflow: hidden; }
+    .hp-fill { height: 100%; background: linear-gradient(90deg, #f38ba8, #a6e3a1); transition: width 0.1s; }
+    .team-red { color: #f38ba8; }
+    .team-blue { color: #89dceb; }
+    #hud-banner {
+      position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 6;
+      pointer-events: none; color: #f9e2af; display: none;
+    }
+    #reload-bar-wrap {
+      position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 6;
+      display: none; flex-direction: column; align-items: center; gap: 4px; pointer-events: none;
+    }
+    #reload-bar { width: 180px; height: 8px; background: rgba(0,0,0,0.6); border-radius: 99px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2); }
+    #reload-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #fab387, #f5c2e7); }
+
+    #feed {
+      position: fixed; top: 64px; right: 14px; width: 260px; display: flex; flex-direction: column; gap: 4px;
+      pointer-events: none; z-index: 6; font-size: 11.5px;
+    }
+    .feed-item {
+      background: rgba(17, 17, 27, 0.78); border-left: 3px solid #f5c2e7;
+      padding: 5px 8px; border-radius: 6px; animation: fadeIn 0.2s;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+    /* Respawn Overlay */
+    #respawn-overlay {
+      position: fixed; inset: 0; z-index: 15; background: rgba(45, 10, 20, 0.68);
+      backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center;
+      flex-direction: column; gap: 10px; font-size: 26px; font-weight: 900; color: #f38ba8;
+    }
+
+    /* Lobby */
+    #lobby {
+      position: fixed; inset: 0; z-index: 20;
+      background: radial-gradient(circle at 50% 30%, rgba(49, 50, 68, 0.92), rgba(11, 11, 20, 0.98));
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .lobby-card {
+      width: min(440px, 95vw); background: #1e1e2e; border: 1px solid rgba(245, 194, 231, 0.25);
+      border-radius: 18px; padding: 24px; box-shadow: 0 18px 48px rgba(0,0,0,0.55);
+      display: flex; flex-direction: column; gap: 13px;
+    }
+    .lobby-title { font-size: 22px; font-weight: 900; color: #f5c2e7; text-align: center; }
+    .lobby-sub { font-size: 12px; color: #a6adc8; text-align: center; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 11.5px; color: #a6adc8; font-weight: 700; }
+    .field input {
+      background: #181825; color: #cdd6f4; border: 1px solid rgba(205, 214, 244, 0.14);
+      border-radius: 9px; padding: 9px 11px; font-size: 13px; outline: none;
+    }
+    .btn-play {
+      background: linear-gradient(135deg, #f5c2e7, #cba6f7); color: #181825;
+      border: none; border-radius: 11px; padding: 12px; font-size: 15px; font-weight: 900; cursor: pointer;
+    }
+    .fb-status { font-size: 11.5px; padding: 8px 10px; border-radius: 9px; background: #181825; text-align: center; }
+    .rooms-list {
+      max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+      background: #181825; padding: 8px; border-radius: 10px; border: 1px solid rgba(205, 214, 244, 0.08);
+    }
+    .room-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px; border-radius: 8px; background: #252538; font-size: 12px;
+    }
+    .btn-join {
+      background: #a6e3a1; color: #181825; border: none; border-radius: 7px;
+      padding: 4px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="scope-overlay"></div>
+  <div id="crosshair"></div>
+
+  <div class="hud-top">
+    <div class="pill">
+      <span id="hud-team-badge">⚪</span>
+      <span>❤️</span>
+      <div class="hp-bar"><div id="hud-hp" class="hp-fill" style="width:100%"></div></div>
+      <span id="hud-hp-txt">100</span>
+    </div>
+    <div class="pill" style="gap:14px;">
+      <span class="team-red">🔴 <b id="score-red">0</b></span>
+      <span style="color:#f9e2af;">⏳ Точка: <b id="point-timer">30</b>с</span>
+      <span class="team-blue">🔵 <b id="score-blue">0</b></span>
+    </div>
+    <div class="pill">
+      <span id="hud-players" style="color:#89dceb;">👥 1</span>
+      <span id="hud-weapon" style="color:#f5c2e7;">[1] AK-47</span>
+      <span id="hud-ammo" style="color:#fab387;">30/120</span>
+      <span id="hud-score" style="color:#a6e3a1;">🎯 0</span>
+    </div>
+  </div>
+  <div id="hud-banner" class="pill"></div>
+  <div id="reload-bar-wrap">
+    <div class="pill" style="padding:3px 10px;font-size:11px;color:#fab387;">🔄 Перезарядка...</div>
+    <div id="reload-bar"><div id="reload-fill"></div></div>
+  </div>
+  <div id="feed"></div>
+
+  <div id="respawn-overlay">
+    <div>💀 ТИ ЗАГИНУВ!</div>
+    <div id="respawn-txt" style="font-size:16px;color:#cdd6f4;">Респавн через 2.5 с...</div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="pill" style="font-size:11px;color:#a6adc8;">
+      WASD рух • 1 AK-47 / 2 Снайперка • Z Зум • R Перезарядка • LMB/F Постріл • ПКМ Огляд
+    </div>
+    <div id="hud-net" class="pill" style="font-size:11px;color:#f5c2e7;">Firebase: Офлайн</div>
+  </div>
+
+  <div id="lobby">
+    <div class="lobby-card">
+      <div class="lobby-title">UwU Cyber Clash :3</div>
+      <div class="lobby-sub">Захоплення Точки • Red vs Blue • RTX Промені &amp; Тіні • .uwuscript</div>
+      <div id="fb-badge" class="fb-status">Перевірка Firebase...</div>
+      <div class="field">
+        <label>Твій нікнейм</label>
+        <input id="p-name" type="text" value="CyberCat" maxlength="16" />
+      </div>
+      <div class="field">
+        <label>Кімната (відкрита для всіх або створи нову)</label>
+        <input id="p-room" type="text" value="uwu_cyber_arena" maxlength="24" />
+      </div>
+      <div class="field">
+        <label>Відкриті руми онлайн:</label>
+        <div id="rooms-list" class="rooms-list">
+          <div style="color:#a6adc8;font-size:11px;text-align:center;">Завантаження рум...</div>
+        </div>
+      </div>
+      <div class="fb-status" style="color:#a6adc8;">⚖️ Команда (🔴 Red / 🔵 Blue) призначається автоматично з авто-балансом!</div>
+      <button class="btn-play" onclick="joinGame()">▶ УВІЙТИ В БІЙ</button>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="../src/web/uwuscript.js"></script>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('game-canvas');
+      function resize() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.max(320, Math.floor(window.innerWidth * dpr));
+        canvas.height = Math.max(200, Math.floor(window.innerHeight * dpr));
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // ==================== AUDIO ====================
+      let audioCtx = null;
+      function sfx(freq, durMs, type = 'sawtooth') {
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+          osc.type = type; osc.frequency.value = freq;
+          const t = audioCtx.currentTime;
+          g.gain.setValueAtTime(0.08, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + durMs / 1000);
+          osc.connect(g).connect(audioCtx.destination);
+          osc.start(t); osc.stop(t + durMs / 1000);
+        } catch (_) {}
+      }
+
+      function addFeed(text) {
+        const box = document.getElementById('feed');
+        const el = document.createElement('div');
+        el.className = 'feed-item';
+        el.textContent = text;
+        box.appendChild(el);
+        if (box.children.length > 6) box.removeChild(box.firstChild);
+        setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 4500);
+      }
+
+      // ==================== WEBGL2 RENDERER + SHADOW MAP + PROCEDURAL TEXTURES + RTX BEAMS ====================
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+      const isGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+      const rgbCache = new Map();
+      function hexToRgb(h) {
+        const k = String(h || '#f5c2e7');
+        let c = rgbCache.get(k);
+        if (c) return c;
+        const s = k.replace('#', '');
+        const f = s.length === 3 ? s.split('').map(x => x + x).join('') : s.padEnd(6, '0');
+        const n = parseInt(f, 16) || 0;
+        c = new Float32Array([((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]);
+        rgbCache.set(k, c);
+        return c;
+      }
+
+      function compileSh(type, src) {
+        const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        return s;
+      }
+      function makeMesh(pos, norm) {
+        const p = gl.createBuffer(), n = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, p); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ARRAY_BUFFER, n); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
+        return { p, n, count: pos.length / 3 };
+      }
+      function pushTri(p, n, a, b, c) {
+        const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2], vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+        let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        p.push(...a, ...b, ...c);
+        n.push(nx/l, ny/l, nz/l, nx/l, ny/l, nz/l, nx/l, ny/l, nz/l);
+      }
+      function pushQuad(p, n, a, b, c, d) { pushTri(p, n, a, b, c); pushTri(p, n, a, c, d); }
+
+      function buildBox() {
+        const p = [], n = [];
+        pushQuad(p, n, [-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]);
+        pushQuad(p, n, [.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]);
+        pushQuad(p, n, [-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5],[-.5,.5,-.5]);
+        pushQuad(p, n, [-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]);
+        pushQuad(p, n, [.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5]);
+        pushQuad(p, n, [-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]);
+        return makeMesh(p, n);
+      }
+      function buildSphere(stacks = 10, slices = 14) {
+        const p = [], n = [];
+        for (let i = 0; i < stacks; i++) {
+          const lat0 = Math.PI*(-0.5 + i/stacks), lat1 = Math.PI*(-0.5 + (i+1)/stacks);
+          const y0 = Math.sin(lat0)*0.5, r0 = Math.cos(lat0)*0.5, y1 = Math.sin(lat1)*0.5, r1 = Math.cos(lat1)*0.5;
+          for (let j = 0; j < slices; j++) {
+            const l0 = 2*Math.PI*(j/slices), l1 = 2*Math.PI*((j+1)/slices);
+            pushQuad(p, n, [Math.cos(l0)*r0,y0,Math.sin(l0)*r0], [Math.cos(l0)*r1,y1,Math.sin(l0)*r1], [Math.cos(l1)*r1,y1,Math.sin(l1)*r1], [Math.cos(l1)*r0,y0,Math.sin(l1)*r0]);
+          }
+        }
+        return makeMesh(p, n);
+      }
+      function buildCylinder(slices = 12) {
+        const p = [], n = [];
+        for (let j = 0; j < slices; j++) {
+          const a0 = 2*Math.PI*(j/slices), a1 = 2*Math.PI*((j+1)/slices);
+          const x0 = Math.cos(a0)*0.5, z0 = Math.sin(a0)*0.5, x1 = Math.cos(a1)*0.5, z1 = Math.sin(a1)*0.5;
+          pushQuad(p, n, [x0,-0.5,z0],[x1,-0.5,z1],[x1,0.5,z1],[x0,0.5,z0]);
+          pushTri(p, n, [0,0.5,0],[x0,0.5,z0],[x1,0.5,z1]);
+          pushTri(p, n, [0,-0.5,0],[x1,-0.5,z1],[x0,-0.5,z0]);
+        }
+        return makeMesh(p, n);
+      }
+      function buildCone(slices = 12) {
+        const p = [], n = [];
+        for (let j = 0; j < slices; j++) {
+          const a0 = 2*Math.PI*(j/slices), a1 = 2*Math.PI*((j+1)/slices);
+          const x0 = Math.cos(a0)*0.5, z0 = Math.sin(a0)*0.5, x1 = Math.cos(a1)*0.5, z1 = Math.sin(a1)*0.5;
+          pushTri(p, n, [0,0.5,0], [x1,-0.5,z1], [x0,-0.5,z0]);
+          pushTri(p, n, [0,-0.5,0], [x0,-0.5,z0], [x1,-0.5,z1]);
+        }
+        return makeMesh(p, n);
+      }
+      function buildCrystal() {
+        const p = [], n = [], top = [0,0.65,0], bot = [0,-0.65,0], ring = [[0.42,0,0],[0,0,0.42],[-0.42,0,0],[0,0,-0.42]];
+        for (let i = 0; i < 4; i++) {
+          pushTri(p, n, top, ring[(i+1)%4], ring[i]);
+          pushTri(p, n, bot, ring[i], ring[(i+1)%4]);
+        }
+        return makeMesh(p, n);
+      }
+
+      // Shadow Map FBO (1024x1024 WebGL2 depth texture for real-time shadows)
+      const SHADOW_SIZE = 1024;
+      let shadowFbo = null, shadowTex = null, shadowProg = null, shadowLoc = null;
+      if (isGL2) {
+        shadowTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        shadowFbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+        shadowProg = gl.createProgram();
+        gl.attachShader(shadowProg, compileSh(gl.VERTEX_SHADER, 'attribute vec3 aP; uniform mat4 uLVP; void main(){ gl_Position=uLVP*vec4(aP,1.0); }'));
+        gl.attachShader(shadowProg, compileSh(gl.FRAGMENT_SHADER, 'precision mediump float; void main(){}'));
+        gl.linkProgram(shadowProg);
+        shadowLoc = { aP: gl.getAttribLocation(shadowProg, 'aP'), uLVP: gl.getUniformLocation(shadowProg, 'uLVP') };
+      }
+
+      // Skybox + Sun God-Rays
+      const skyVs = 'attribute vec2 aP; varying vec2 vN; void main(){ vN=aP; gl_Position=vec4(aP,0.999,1.0); }';
+      const skyFs = [
+        'precision mediump float; varying vec2 vN; uniform vec3 uF,uR,uU,uSun; uniform float uTime;',
+        'void main(){ vec3 d=normalize(uF+uR*(vN.x*1.1)+uU*(vN.y*0.62)); vec3 sun=normalize(uSun);',
+        ' vec3 col=mix(vec3(0.32,0.18,0.42),vec3(0.05,0.06,0.15),pow(clamp(d.y,0.0,1.0),0.55));',
+        ' float sd=max(dot(d,sun),0.0);',
+        ' float rays=pow(sd,6.0)*0.22*(0.85+0.15*sin(atan(d.y-sun.y,d.x-sun.x)*12.0+uTime));',
+        ' col+=vec3(1.0,0.82,0.94)*(pow(sd,20.0)*0.55+smoothstep(0.994,0.998,sd)*1.5+rays);',
+        ' gl_FragColor=vec4(col,1.0); }'
+      ].join('\n');
+
+      // PBR Shader + Procedural Textures (0:solid, 1:floor grid, 2:wooden crate, 3:brick/stone) + Real Shadows
+      const pbrVs = 'attribute vec3 aP,aN; uniform mat4 uMVP,uM,uLightVP; varying vec3 vN,vW; varying vec4 vLP; void main(){ vec4 w=uM*vec4(aP,1.0); vW=w.xyz; vN=normalize((uM*vec4(aN,0.0)).xyz); vLP=uLightVP*w; gl_Position=uMVP*vec4(aP,1.0); }';
+      const pbrFs = [
+        'precision mediump float; varying vec3 vN,vW; varying vec4 vLP;',
+        'uniform vec3 uAlbedo,uCam,uSun; uniform float uRough,uMetal,uEmissive,uTexType,uHasShadow;',
+        'uniform sampler2D uShadowMap;',
+        'float calcShadow(){',
+        ' if(uHasShadow<0.5) return 1.0;',
+        ' vec3 proj=vLP.xyz/vLP.w*0.5+0.5;',
+        ' if(proj.x<0.0||proj.x>1.0||proj.y<0.0||proj.y>1.0||proj.z>1.0) return 1.0;',
+        ' float bias=0.0025; float sh=0.0; float ts=1.0/1024.0;',
+        ' for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++){',
+        '  float d=texture2D(uShadowMap,proj.xy+vec2(float(x),float(y))*ts).r;',
+        '  sh+=(proj.z-bias>d)?0.42:1.0;',
+        ' } return sh/9.0;',
+        '}',
+        'vec3 procTex(vec3 base){',
+        ' if(uTexType<0.5) return base;',
+        ' if(uTexType<1.5){', // Floor cyber grid
+        '  vec2 g=abs(fract(vW.xz*0.5)-0.5); float line=step(0.47,max(g.x,g.y));',
+        '  return mix(base,base*1.65+vec3(0.12,0.08,0.18),line*0.65);',
+        ' }',
+        ' if(uTexType<2.5){', // Wooden/Metal Crate
+        '  vec2 uv=fract(vW.xy+vW.zy); float border=step(0.88,max(abs(uv.x-0.5)*2.0,abs(uv.y-0.5)*2.0));',
+        '  float diag=step(0.92,1.0-abs(uv.x-uv.y)); return mix(base,base*0.55,max(border,diag)*0.6);',
+        ' }',
+        ' vec2 b=vec2(vW.x+vW.z,vW.y*2.0); float row=floor(b.y); float seam=step(0.9,fract(b.y))+step(0.92,fract(b.x+mod(row,2.0)*0.5));',
+        ' return mix(base,base*0.5,clamp(seam,0.0,1.0)*0.55);',
+        '}',
+        'void main(){ vec3 N=normalize(vN),L=normalize(uSun),V=normalize(uCam-vW),H=normalize(L+V);',
+        ' float ndl=max(dot(N,L),0.0); float sh=calcShadow();',
+        ' float rim=pow(1.0-max(dot(N,V),0.0),3.0)*0.22;',
+        ' float spec=pow(max(dot(N,H),0.0),mix(48.0,6.0,uRough))*mix(0.25,0.9,uMetal)*sh;',
+        ' vec3 alb=procTex(uAlbedo);',
+        ' vec3 c=alb*(0.32+ndl*0.92*sh+uEmissive)+vec3(spec)+alb*rim;',
+        ' c=(c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14);',
+        ' float fog=clamp((length(uCam-vW)-20.0)/70.0,0.0,1.0);',
+        ' gl_FragColor=vec4(mix(c,vec3(0.14,0.11,0.22),fog),1.0); }'
+      ].join('\n');
+
+      // Additive RTX Light Beam shader
+      const beamVs = 'attribute vec3 aP; uniform mat4 uMVP; varying float vY; void main(){ vY=aP.y+0.5; gl_Position=uMVP*vec4(aP,1.0); }';
+      const beamFs = 'precision mediump float; varying float vY; uniform vec3 uCol; uniform float uAlpha; void main(){ float a=pow(1.0-vY,1.4)*uAlpha; gl_FragColor=vec4(uCol,a); }';
+
+      const skyProg = gl.createProgram();
+      gl.attachShader(skyProg, compileSh(gl.VERTEX_SHADER, skyVs));
+      gl.attachShader(skyProg, compileSh(gl.FRAGMENT_SHADER, skyFs));
+      gl.linkProgram(skyProg);
+
+      const pbrProg = gl.createProgram();
+      gl.attachShader(pbrProg, compileSh(gl.VERTEX_SHADER, pbrVs));
+      gl.attachShader(pbrProg, compileSh(gl.FRAGMENT_SHADER, pbrFs));
+      gl.linkProgram(pbrProg);
+
+      const beamProg = gl.createProgram();
+      gl.attachShader(beamProg, compileSh(gl.VERTEX_SHADER, beamVs));
+      gl.attachShader(beamProg, compileSh(gl.FRAGMENT_SHADER, beamFs));
+      gl.linkProgram(beamProg);
+
+      const skyBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
+
+      const meshes = { box: buildBox(), sphere: buildSphere(), cyl: buildCylinder(), cone: buildCone(), crystal: buildCrystal() };
+      const skyLoc = { aP: gl.getAttribLocation(skyProg,'aP'), uF: gl.getUniformLocation(skyProg,'uF'), uR: gl.getUniformLocation(skyProg,'uR'), uU: gl.getUniformLocation(skyProg,'uU'), uSun: gl.getUniformLocation(skyProg,'uSun'), uTime: gl.getUniformLocation(skyProg,'uTime') };
+      const pbrLoc = { aP: gl.getAttribLocation(pbrProg,'aP'), aN: gl.getAttribLocation(pbrProg,'aN'), uMVP: gl.getUniformLocation(pbrProg,'uMVP'), uM: gl.getUniformLocation(pbrProg,'uM'), uLightVP: gl.getUniformLocation(pbrProg,'uLightVP'), uCam: gl.getUniformLocation(pbrProg,'uCam'), uSun: gl.getUniformLocation(pbrProg,'uSun'), uAlbedo: gl.getUniformLocation(pbrProg,'uAlbedo'), uRough: gl.getUniformLocation(pbrProg,'uRough'), uMetal: gl.getUniformLocation(pbrProg,'uMetal'), uEmissive: gl.getUniformLocation(pbrProg,'uEmissive'), uTexType: gl.getUniformLocation(pbrProg,'uTexType'), uHasShadow: gl.getUniformLocation(pbrProg,'uHasShadow'), uShadowMap: gl.getUniformLocation(pbrProg,'uShadowMap') };
+      const beamLoc = { aP: gl.getAttribLocation(beamProg,'aP'), uMVP: gl.getUniformLocation(beamProg,'uMVP'), uCol: gl.getUniformLocation(beamProg,'uCol'), uAlpha: gl.getUniformLocation(beamProg,'uAlpha') };
+      gl.enable(gl.DEPTH_TEST);
+
+      const _mProj = new Float32Array(16), _mView = new Float32Array(16), _mVP = new Float32Array(16);
+      const _mModel = new Float32Array(16), _mMVP = new Float32Array(16);
+      const _mLProj = new Float32Array(16), _mLView = new Float32Array(16), _mLVP = new Float32Array(16), _mLMVP = new Float32Array(16);
+      function m4MulInto(o, a, b) {
+        for (let c = 0; c < 4; c++) {
+          const b0=b[c*4], b1=b[c*4+1], b2=b[c*4+2], b3=b[c*4+3];
+          o[c*4]=a[0]*b0+a[4]*b1+a[8]*b2+a[12]*b3; o[c*4+1]=a[1]*b0+a[5]*b1+a[9]*b2+a[13]*b3;
+          o[c*4+2]=a[2]*b0+a[6]*b1+a[10]*b2+a[14]*b3; o[c*4+3]=a[3]*b0+a[7]*b1+a[11]*b2+a[15]*b3;
+        }
+      }
+      function m4PerspInto(o, fov, aspect, near, far) {
+        const f = 1/Math.tan(fov*0.5), nf = 1/(near-far);
+        o[0]=f/aspect; o[1]=0; o[2]=0; o[3]=0; o[4]=0; o[5]=f; o[6]=0; o[7]=0;
+        o[8]=0; o[9]=0; o[10]=(far+near)*nf; o[11]=-1; o[12]=0; o[13]=0; o[14]=2*far*near*nf; o[15]=0;
+      }
+      function m4OrthoInto(o, l, r, b, t, n, f) {
+        o[0]=2/(r-l); o[1]=0; o[2]=0; o[3]=0; o[4]=0; o[5]=2/(t-b); o[6]=0; o[7]=0;
+        o[8]=0; o[9]=0; o[10]=-2/(f-n); o[11]=0;
+        o[12]=-(r+l)/(r-l); o[13]=-(t+b)/(t-b); o[14]=-(f+n)/(f-n); o[15]=1;
+      }
+      function m4ModelInto(o, x, y, z, sx, sy, sz, rx, ry, rz) {
+        const cx=Math.cos(rx), sxx=Math.sin(rx), cy=Math.cos(ry), syy=Math.sin(ry), cz=Math.cos(rz), szz=Math.sin(rz);
+        o[0]=cy*cz*sx; o[1]=cy*szz*sx; o[2]=-syy*sx; o[3]=0;
+        o[4]=(sxx*syy*cz-cx*szz)*sy; o[5]=(sxx*syy*szz+cx*cz)*sy; o[6]=sxx*cy*sy; o[7]=0;
+        o[8]=(cx*syy*cz+sxx*szz)*sz; o[9]=(cx*syy*szz-sxx*cz)*sz; o[10]=cx*cy*sz; o[11]=0;
+        o[12]=x; o[13]=y; o[14]=z; o[15]=1;
+      }
+      function m4LookAtInto(o, ex, ey, ez, tx, ty, tz) {
+        let fx=tx-ex, fy=ty-ey, fz=tz-ez;
+        const fl=Math.hypot(fx,fy,fz)||1; fx/=fl; fy/=fl; fz/=fl;
+        let rx=-fz, rz=fx; const rl=Math.hypot(rx,rz)||1; rx/=rl; rz/=rl;
+        const ux=-rz*fy, uy=rz*fx-rx*fz, uz=rx*fy;
+        o[0]=rx; o[1]=ux; o[2]=-fx; o[3]=0; o[4]=0; o[5]=uy; o[6]=-fy; o[7]=0;
+        o[8]=rz; o[9]=uz; o[10]=-fz; o[11]=0;
+        o[12]=-(rx*ex+rz*ez); o[13]=-(ux*ex+uy*ey+uz*ez); o[14]=fx*ex+fy*ey+fz*ez; o[15]=1;
+      }
+      m4OrthoInto(_mLProj, -36, 36, -36, 36, 1, 95);
+      m4LookAtInto(_mLView, 24, 30, -24, 0, 0, 0);
+      m4MulInto(_mLVP, _mLProj, _mLView);
+
+      // ==================== WORLD, WEAPONS, RELOAD, RESPAWN & CAPTURE POINT ====================
+      let world = [], nextId = 1;
+      const particles = [], beams = [], inTrigger = new Set();
+      const WEAPONS = {
+        rifle: { name: '[1] AK-47', maxAmmo: 30, cd: 0.12, dmg: 25, reloadTime: 1.5, fov: 1.05, recoil: 0.2 },
+        sniper: { name: '[2] Снайперка', maxAmmo: 5, cd: 0.85, dmg: 85, reloadTime: 2.2, fov: 0.42, recoil: 0.45 }
+      };
+      const player = {
+        x: 0, y: 1.2, z: 22, vy: 0, yaw: 0, pitch: -0.05, grounded: true,
+        hp: 100, score: 0, team: 'blue', dead: false, respawnTimer: 0,
+        weapon: 'rifle', ammo: 30, reserve: 120, sniperAmmo: 5, sniperReserve: 25,
+        reloading: false, reloadTimer: 0, reloadDur: 1.5, scoped: false,
+        shootCd: 0, recoil: 0, walkPhase: 0, moving: false
+      };
+
+      const teamScores = { red: 0, blue: 0 };
+      const capturePoint = { x: 0, y: 0.5, z: 0, owner: 'neutral', timer: 30, idx: 0 };
+
+      function addObj(opts) {
+        const o = Object.assign({
+          id: nextId++, name: 'Obj', model: 'box', tex: 0,
+          x: 0, y: 1, z: 0, sx: 1, sy: 1, sz: 1, rx: 0, ry: 0, rz: 0,
+          color: '#f5c2e7', emissive: 0.05, rough: 0.4, metal: 0.2,
+          solid: true, isTrigger: false, radius: 2.0, alive: true
+        }, opts);
+        world.push(o);
+        return o.id;
+      }
+
+      function spawnToTeamBase() {
+        const isRed = player.team === 'red';
+        player.x = (Math.random() - 0.5) * 6;
+        player.z = isRed ? -22 : 22;
+        player.y = 1.4;
+        player.vy = 0;
+        player.yaw = isRed ? Math.PI : 0;
+        player.hp = 100;
+        player.dead = false;
+        player.ammo = WEAPONS[player.weapon].maxAmmo;
+        player.reloading = false;
+        document.getElementById('respawn-overlay').style.display = 'none';
+      }
+
+      function selectWeapon(w) {
+        if (player.reloading || player.weapon === w) return;
+        // Save current mag
+        if (player.weapon === 'rifle') player._rifleMag = player.ammo;
+        else player._sniperMag = player.ammo;
+        player.weapon = w;
+        player.ammo = w === 'rifle' ? (player._rifleMag ?? 30) : (player._sniperMag ?? 5);
+        player.scoped = false;
+        document.getElementById('scope-overlay').style.display = 'none';
+        document.getElementById('hud-weapon').textContent = WEAPONS[w].name;
+        sfx(w === 'rifle' ? 280 : 190, 70, 'triangle');
+      }
+
+      function startReload() {
+        if (player.reloading || player.dead) return;
+        const spec = WEAPONS[player.weapon];
+        const res = player.weapon === 'rifle' ? player.reserve : player.sniperReserve;
+        if (player.ammo >= spec.maxAmmo || res <= 0) return;
+        player.reloading = true;
+        player.reloadDur = spec.reloadTime;
+        player.reloadTimer = spec.reloadTime;
+        player.scoped = false;
+        document.getElementById('scope-overlay').style.display = 'none';
+        document.getElementById('reload-bar-wrap').style.display = 'flex';
+        sfx(240, 120, 'triangle');
+      }
+
+      // ==================== FIREBASE REALTIME DATABASE MULTIPLAYER ====================
+      const myId = 'u_' + Math.random().toString(36).slice(2, 9);
+      const remotePlayers = new Map();
+      let db = null, roomRef = null, playersRef = null, eventsRef = null, pointRef = null, fbReady = false, joined = false;
+      let myName = 'CyberCat', roomName = 'uwu_cyber_arena', lastSync = 0;
+
+      let roomsListenerRef = null;
+      function subscribeOpenRooms() {
+        const listEl = document.getElementById('rooms-list');
+        if (!fbReady || !db) {
+          listEl.innerHTML = '<div style="color:#a6adc8;font-size:11px;text-align:center;">Офлайн режим (uwu_cyber_arena)</div>';
+          return;
+        }
+        roomsListenerRef = db.ref('uwu_rooms');
+        roomsListenerRef.on('value', snap => {
+          const val = snap.val() || {};
+          const now = Date.now();
+          const items = [];
+          for (const [rName, rData] of Object.entries(val)) {
+            const players = (rData && rData.players) ? Object.values(rData.players) : [];
+            let active = 0, red = 0, blue = 0;
+            for (const p of players) {
+              if (!p || (p.ts && now - p.ts > 15000)) continue;
+              active++;
+              if (p.team === 'red') red++; else if (p.team === 'blue') blue++;
+            }
+            if (active > 0 || rName === 'uwu_cyber_arena') {
+              items.push({ name: rName, active, red, blue });
+            }
+          }
+          if (!items.some(i => i.name === 'uwu_cyber_arena')) {
+            items.unshift({ name: 'uwu_cyber_arena', active: 0, red: 0, blue: 0 });
+          }
+          items.sort((a, b) => b.active - a.active);
+          listEl.innerHTML = '';
+          for (const r of items) {
+            const row = document.createElement('div');
+            row.className = 'room-row';
+            row.innerHTML = `<div><b>${r.name}</b> <span style="color:#a6adc8;font-size:11px;">(👥 ${r.active} • 🔴${r.red}/🔵${r.blue})</span></div>`;
+            const btn = document.createElement('button');
+            btn.className = 'btn-join';
+            btn.textContent = 'Зайти';
+            btn.onclick = () => {
+              document.getElementById('p-room').value = r.name;
+              window.joinGame();
+            };
+            row.appendChild(btn);
+            listEl.appendChild(row);
+          }
+        });
+      }
+
+      function initFirebaseCheck() {
+        const cfg = window.UWU_FIREBASE_CONFIG;
+        const badge = document.getElementById('fb-badge');
+        if (!cfg || !cfg.databaseURL || cfg.databaseURL.includes('YOUR_PROJECT_ID')) {
+          badge.textContent = '⚠️ Firebase не налаштовано (соло-режим)';
+          badge.style.color = '#f9e2af';
+          subscribeOpenRooms();
+          return;
+        }
+        try {
+          if (!firebase.apps.length) firebase.initializeApp(cfg);
+          db = firebase.database();
+          fbReady = true;
+          badge.textContent = '✓ Firebase Realtime Database готовий!';
+          badge.style.color = '#a6e3a1';
+          subscribeOpenRooms();
+        } catch (err) {
+          badge.textContent = '✖ Помилка Firebase: ' + err.message;
+          badge.style.color = '#f38ba8';
+        }
+      }
+      initFirebaseCheck();
+
+      async function connectFirebaseRoom() {
+        if (!fbReady || !db) {
+          player.team = Math.random() < 0.5 ? 'red' : 'blue';
+          applyTeamBadge();
+          spawnToTeamBase();
+          return;
+        }
+        roomRef = db.ref('uwu_rooms/' + roomName);
+        playersRef = roomRef.child('players');
+        eventsRef = roomRef.child('events');
+        pointRef = roomRef.child('capture_point');
+
+        // Auto-balance team assignment (never 2 vs 0)
+        const snap = await playersRef.once('value');
+        const cur = snap.val() || {};
+        const now = Date.now();
+        let redCnt = 0, blueCnt = 0;
+        for (const p of Object.values(cur)) {
+          if (!p || (p.ts && now - p.ts > 15000)) continue;
+          if (p.team === 'red') redCnt++;
+          else if (p.team === 'blue') blueCnt++;
+        }
+        if (redCnt < blueCnt) player.team = 'red';
+        else if (blueCnt < redCnt) player.team = 'blue';
+        else player.team = Math.random() < 0.5 ? 'red' : 'blue';
+
+        applyTeamBadge();
+        spawnToTeamBase();
+
+        const meRef = playersRef.child(myId);
+        meRef.onDisconnect().remove();
+        meRef.set({ name: myName, team: player.team, x: player.x, y: player.y, z: player.z, yaw: player.yaw, moving: false, dead: false, ts: Date.now() });
+
+        playersRef.on('value', s => {
+          const val = s.val() || {};
+          const tNow = Date.now();
+          const seen = new Set();
+          for (const [pid, p] of Object.entries(val)) {
+            if (pid === myId || !p || (p.ts && tNow - p.ts > 15000)) continue;
+            seen.add(pid);
+            let rp = remotePlayers.get(pid);
+            const col = p.team === 'red' ? '#f38ba8' : '#89dceb';
+            if (!rp) {
+              rp = { id: pid, name: p.name || pid, team: p.team || 'blue', color: col, x: p.x||0, y: p.y||1.2, z: p.z||0, yaw: p.yaw||0, tx: p.x||0, ty: p.y||1.2, tz: p.z||0, tyaw: p.yaw||0, moving: !!p.moving, dead: !!p.dead, walkPhase: 0 };
+              remotePlayers.set(pid, rp);
+              addFeed((rp.team === 'red' ? '🔴 ' : '🔵 ') + rp.name + ' увійшов у гру');
+            } else {
+              rp.tx = p.x ?? rp.tx; rp.ty = p.y ?? rp.ty; rp.tz = p.z ?? rp.tz; rp.tyaw = p.yaw ?? rp.tyaw;
+              rp.team = p.team || rp.team; rp.color = col; rp.name = p.name || rp.name; rp.moving = !!p.moving; rp.dead = !!p.dead;
+            }
+          }
+          for (const id of remotePlayers.keys()) if (!seen.has(id)) remotePlayers.delete(id);
+          document.getElementById('hud-players').textContent = '👥 ' + (remotePlayers.size + 1);
+        });
+
+        pointRef.on('value', s => {
+          const v = s.val();
+          if (!v) return;
+          capturePoint.x = v.x ?? 0; capturePoint.z = v.z ?? 0;
+          capturePoint.owner = v.owner || 'neutral';
+          if (typeof v.redScore === 'number') teamScores.red = v.redScore;
+          if (typeof v.blueScore === 'number') teamScores.blue = v.blueScore;
+        });
+
+        const joinTs = Date.now();
+        eventsRef.orderByChild('ts').startAt(joinTs).on('child_added', s => {
+          const ev = s.val();
+          if (!ev || ev.from === myId) return;
+          if (ev.type === 'shot') {
+            spawnExplosion(ev.hx || 0, ev.hy || 1, ev.hz || 0, 0.55);
+            sfx(ev.weapon === 'sniper' ? 105 : 180, 75, 'sawtooth');
+          } else if (ev.type === 'pvp_hit' && ev.targetId === myId && !player.dead) {
+            player.hp = Math.max(0, player.hp - (ev.dmg || 25));
+            sfx(110, 120, 'square');
+            addFeed('💥 В тебе влучив ' + (ev.fromName || 'ворог') + ' (-' + (ev.dmg || 25) + ')');
+            if (player.hp <= 0) {
+              player.dead = true;
+              player.respawnTimer = 2.5;
+              document.getElementById('respawn-overlay').style.display = 'flex';
+              sendFbEvent({ type: 'pvp_kill', killerId: ev.from, victim: myName });
+            }
+          } else if (ev.type === 'pvp_kill') {
+            if (ev.killerId === myId) { player.score += 100; addFeed('🏆 ФРАГ! +100 очок'); }
+            else addFeed('⚔️ ' + ev.victim + ' вибув!');
+          } else {
+            scriptRuntime.emitNetMessage(ev);
+          }
+        });
+
+        document.getElementById('hud-net').textContent = 'Firebase: ' + roomName;
+        document.getElementById('hud-net').style.color = '#a6e3a1';
+      }
+
+      function applyTeamBadge() {
+        const el = document.getElementById('hud-team-badge');
+        el.textContent = player.team === 'red' ? '🔴 RED' : '🔵 BLUE';
+        el.className = player.team === 'red' ? 'team-red' : 'team-blue';
+      }
+
+      function sendFbEvent(payload) {
+        if (!fbReady || !eventsRef) return;
+        const ref = eventsRef.push();
+        ref.set(Object.assign({ from: myId, fromName: myName, ts: Date.now() }, payload));
+        setTimeout(() => ref.remove().catch(() => {}), 6000);
+      }
+
+      // ==================== UWUSCRIPT API ====================
+      function spawnExplosion(x, y, z, power = 1) {
+        for (let i = 0; i < Math.floor(12 * power); i++) {
+          particles.push({ x, y, z, vx: (Math.random()-0.5)*7*power, vy: Math.random()*5.5*power, vz: (Math.random()-0.5)*7*power, life: 0.35+Math.random()*0.35, size: 0.16+Math.random()*0.14, col: i%2?'#f5c2e7':'#89dceb' });
+        }
+      }
+      function findObj(idOrName) { return world.find(o => o.alive && (o.id === idOrName || o.name === idOrName)) || null; }
+
+      const api = {
+        log_paw: (m) => addFeed(String(m)),
+        clear_scene_paw: () => {
+          world = []; nextId = 1; inTrigger.clear(); beams.length = 0;
+          addObj({ name: 'Підлога', model: 'plane', tex: 1, x: 0, y: 0, z: 0, sx: 90, sy: 0.2, sz: 90, color: '#24273a', rough: 0.85, metal: 0.15, emissive: 0, solid: false });
+        },
+        spawn_model_paw: (model, name, x=0, y=1, z=0, scale=1, color='#f5c2e7', opts={}) => {
+          const s = typeof scale === 'number' ? { x: scale, y: scale, z: scale } : scale;
+          return addObj(Object.assign({ name, model, x, y, z, sx: s.x, sy: s.y, sz: s.z, color }, opts));
+        },
+        spawn_crate_paw: (name, x=0, y=1, z=0, s=1.6, color='#c6925e') => addObj({ name, model: 'box', tex: 2, x, y, z, sx: s, sy: s, sz: s, color, rough: 0.75, metal: 0.1 }),
+        spawn_box_paw: (name, x=0, y=1, z=0, sx=1, sy=1, sz=1, color='#f5c2e7', opts={}) => addObj(Object.assign({ name, model: 'box', tex: 3, x, y, z, sx, sy, sz, color }, opts)),
+        spawn_sphere_paw: (name, x=0, y=1, z=0, r=0.5, color='#89dceb', opts={}) => addObj(Object.assign({ name, model: 'sphere', x, y, z, sx: r*2, sy: r*2, sz: r*2, color }, opts)),
+        spawn_trigger_paw: (name, x=0, y=1, z=0, r=2.5, color='#a6e3a1') => addObj({ name, model: 'none', x, y, z, radius: r, color, solid: false, isTrigger: true }),
+        spawn_beam_paw: (x, y, z, r, h, color, alpha=0.32) => { beams.push({ x, y, z, r, h, color, alpha }); return beams.length - 1; },
+        set_beam_paw: (idx, x, z, color) => { if (beams[idx]) { beams[idx].x = x; beams[idx].z = z; if (color) beams[idx].color = color; } },
+        set_pos_paw: (id, x, y, z) => { const o = findObj(id); if (o) { o.x = x; o.y = y; o.z = z; } },
+        set_rot_paw: (id, rx, ry, rz) => { const o = findObj(id); if (o) { o.rx = rx; o.ry = ry; o.rz = rz; } },
+        set_color_paw: (id, c) => { const o = findObj(id); if (o) o.color = c; },
+        player_pos_paw: (x, y, z) => { if (x !== undefined) { player.x = x; player.y = y ?? player.y; player.z = z ?? player.z; player.vy = 0; } return { x: player.x, y: player.y, z: player.z, team: player.team }; },
+        player_score_paw: (d) => { if (d) player.score += d; return player.score; },
+        capture_state_paw: (nx, nz, owner, timerVal) => {
+          if (nx !== undefined) { capturePoint.x = nx; capturePoint.z = nz; }
+          if (owner) capturePoint.owner = owner;
+          if (timerVal !== undefined) document.getElementById('point-timer').textContent = Math.ceil(timerVal);
+          return { x: capturePoint.x, z: capturePoint.z, owner: capturePoint.owner, team: player.team, red: teamScores.red, blue: teamScores.blue };
+        },
+        add_team_score_paw: (team, pts) => {
+          teamScores[team] = (teamScores[team] || 0) + pts;
+          if (fbReady && pointRef) pointRef.set({ x: capturePoint.x, z: capturePoint.z, owner: capturePoint.owner, redScore: teamScores.red, blueScore: teamScores.blue });
+        },
+        sync_point_paw: (x, z, owner) => {
+          capturePoint.x = x; capturePoint.z = z; capturePoint.owner = owner;
+          if (fbReady && pointRef) pointRef.set({ x, z, owner, redScore: teamScores.red, blueScore: teamScores.blue });
+        },
+        hud_msg_paw: (txt) => {
+          const el = document.getElementById('hud-banner');
+          if (!txt) el.style.display = 'none';
+          else { el.style.display = 'inline-flex'; el.textContent = String(txt); }
+        },
+        explosion_paw: spawnExplosion,
+        sfx_spatial_paw: (f, d, x, y, z, t) => sfx(f, d, t),
+        net_send_paw: (type, data) => sendFbEvent({ type, data })
+      };
+
+      const scriptRuntime = window.UwUScript.createRuntime(api);
+
+      // ==================== INPUT & SHOOTING ====================
+      const held = new Set();
+      const CODE_MAP = { KeyW:'w', KeyA:'a', KeyS:'s', KeyD:'d', KeyQ:'q', KeyE:'e', KeyF:'f', ShiftLeft:'shift', ShiftRight:'shift', Space:'space', ArrowLeft:'arrowleft', ArrowRight:'arrowright' };
+      const CYR_MAP = { 'ц':'w', 'ф':'a', 'і':'s', 'ы':'s', 'в':'d', 'й':'q', 'у':'e', 'а':'f' };
+      window.addEventListener('keydown', e => {
+        if (!joined) return;
+        if (['Space','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+        if (CODE_MAP[e.code]) held.add(CODE_MAP[e.code]);
+        const low = (e.key || '').toLowerCase();
+        if (CYR_MAP[low]) held.add(CYR_MAP[low]);
+        if (e.code === 'Digit1') selectWeapon('rifle');
+        if (e.code === 'Digit2') selectWeapon('sniper');
+        if (e.code === 'KeyR' || low === 'к') startReload();
+        if ((e.code === 'KeyZ' || low === 'я') && player.weapon === 'sniper' && !player.reloading) {
+          player.scoped = !player.scoped;
+          document.getElementById('scope-overlay').style.display = player.scoped ? 'block' : 'none';
+        }
+      });
+      window.addEventListener('keyup', e => {
+        if (CODE_MAP[e.code]) held.delete(CODE_MAP[e.code]);
+        const low = (e.key || '').toLowerCase();
+        if (CYR_MAP[low]) held.delete(CYR_MAP[low]);
+      });
+
+      const mouse = { locked: false, dragging: false, lastX: 0, lastY: 0, dx: 0, dy: 0, down: false };
+      canvas.addEventListener('contextmenu', e => e.preventDefault());
+      canvas.addEventListener('click', () => {
+        if (!joined) return;
+        if (canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
+      });
+      document.addEventListener('pointerlockchange', () => { mouse.locked = document.pointerLockElement === canvas; });
+      window.addEventListener('mousemove', e => {
+        if (!joined) return;
+        const sens = player.scoped ? 0.0011 : 0.0024;
+        if (mouse.locked) { mouse.dx += (e.movementX||0)*sens; mouse.dy += (e.movementY||0)*sens; }
+        else if (mouse.dragging) {
+          const mx = e.movementX || (e.clientX - mouse.lastX), my = e.movementY || (e.clientY - mouse.lastY);
+          mouse.dx += mx * sens * 1.3; mouse.dy += my * sens * 1.3;
+        }
+        mouse.lastX = e.clientX; mouse.lastY = e.clientY;
+      });
+      canvas.addEventListener('mousedown', e => {
+        if (!joined) return;
+        mouse.lastX = e.clientX; mouse.lastY = e.clientY;
+        if (e.button === 2 || e.button === 1) mouse.dragging = true;
+        else if (e.button === 0) { mouse.down = true; fire(); }
+      });
+      window.addEventListener('mouseup', () => { mouse.down = false; mouse.dragging = false; });
+
+      function fire() {
+        if (player.dead || player.reloading || player.shootCd > 0) return;
+        if (player.ammo <= 0) { startReload(); return; }
+        const spec = WEAPONS[player.weapon];
+        player.ammo--;
+        player.shootCd = spec.cd;
+        player.recoil = spec.recoil;
+        sfx(player.weapon === 'sniper' ? 95 : 160, player.weapon === 'sniper' ? 140 : 75, 'sawtooth');
+        if (player.ammo === 0) startReload();
+
+        const fx = Math.sin(player.yaw)*Math.cos(player.pitch), fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw)*Math.cos(player.pitch);
+        let hx = player.x + fx * 35, hy = player.y + 0.65 + fy * 35, hz = player.z + fz * 35;
+
+        for (let i = 1; i <= 75; i++) {
+          const px = player.x + fx*0.65*i, py = player.y + 0.65 + fy*0.65*i, pz = player.z + fz*0.65*i;
+          let hit = false;
+          for (const rp of remotePlayers.values()) {
+            if (rp.dead || rp.team === player.team) continue; // No friendly fire
+            if (Math.abs(px - rp.x) < 0.72 && Math.abs(py - rp.y) < 1.25 && Math.abs(pz - rp.z) < 0.72) {
+              hx = px; hy = py; hz = pz; hit = true;
+              player.score += spec.dmg;
+              spawnExplosion(px, py, pz, 1.3);
+              sendFbEvent({ type: 'pvp_hit', targetId: rp.id, dmg: spec.dmg });
+              addFeed('🎯 Влучив у ' + rp.name + ' (-' + spec.dmg + ' HP)');
+              break;
+            }
+          }
+          if (hit) break;
+          for (const o of world) {
+            if (!o.alive || !o.solid) continue;
+            if (Math.abs(px - o.x) < o.sx*0.55 && Math.abs(py - o.y) < o.sy*0.55 && Math.abs(pz - o.z) < o.sz*0.55) {
+              hx = px; hy = py; hz = pz; hit = true;
+              spawnExplosion(px, py, pz, 0.5);
+              break;
+            }
+          }
+          if (hit) break;
+        }
+        sendFbEvent({ type: 'shot', hx, hy, hz, weapon: player.weapon });
+      }
+
+      function resolveCollisions(prevY) {
+        const r = 0.42, feetPrev = prevY - 1.2;
+        let groundY = 0;
+        for (const o of world) {
+          if (!o.alive || !o.solid) continue;
+          const hx = o.sx*0.5 + r, hz = o.sz*0.5 + r, top = o.y + o.sy*0.5, bot = o.y - o.sy*0.5;
+          const dx = player.x - o.x, dz = player.z - o.z;
+          if (Math.abs(dx) < hx && Math.abs(dz) < hz) {
+            if (feetPrev >= top - 0.35 && player.vy <= 0 && (player.y - 1.2) <= top + 0.05) { if (top > groundY) groundY = top; continue; }
+            if ((player.y - 1.0) < top && (player.y + 0.7) > bot) {
+              const ox = hx - Math.abs(dx), oz = hz - Math.abs(dz);
+              if (ox < oz) player.x += dx >= 0 ? ox : -ox; else player.z += dz >= 0 ? oz : -oz;
+            }
+          }
+        }
+        if (player.y <= groundY + 1.2) { player.y = groundY + 1.2; player.vy = 0; player.grounded = true; }
+      }
+
+      // ==================== RENDER HELPERS ====================
+      let boundMesh = null;
+      function bindMesh(m, aP, aN) {
+        if (boundMesh === m) return;
+        boundMesh = m;
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(aP); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 0, 0);
+        if (aN >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.enableVertexAttribArray(aN); gl.vertexAttribPointer(aN, 3, gl.FLOAT, false, 0, 0); }
+      }
+      function drawPart(mesh, x, y, z, sx, sy, sz, rx, ry, rz, col, rough=0.4, metal=0.2, emi=0.05, tex=0) {
+        bindMesh(mesh, pbrLoc.aP, pbrLoc.aN);
+        m4ModelInto(_mModel, x, y, z, sx, sy, sz, rx, ry, rz);
+        m4MulInto(_mMVP, _mVP, _mModel);
+        gl.uniformMatrix4fv(pbrLoc.uM, false, _mModel);
+        gl.uniformMatrix4fv(pbrLoc.uMVP, false, _mMVP);
+        gl.uniform3fv(pbrLoc.uAlbedo, hexToRgb(col));
+        gl.uniform1f(pbrLoc.uRough, rough); gl.uniform1f(pbrLoc.uMetal, metal); gl.uniform1f(pbrLoc.uEmissive, emi); gl.uniform1f(pbrLoc.uTexType, tex);
+        gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+      }
+      function drawShadowPart(mesh, x, y, z, sx, sy, sz, rx, ry, rz) {
+        bindMesh(mesh, shadowLoc.aP, -1);
+        m4ModelInto(_mModel, x, y, z, sx, sy, sz, rx, ry, rz);
+        m4MulInto(_mLMVP, _mLVP, _mModel);
+        gl.uniformMatrix4fv(shadowLoc.uLVP, false, _mLMVP);
+        gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+      }
+
+      function drawDetailedModel(o, isShadow) {
+        const s = o.sx;
+        const dp = isShadow
+          ? (m, x, y, z, sx, sy, sz, rx, ry, rz) => drawShadowPart(m, x, y, z, sx, sy, sz, rx, ry, rz)
+          : (m, x, y, z, sx, sy, sz, rx, ry, rz, c, r, mt, e, tx) => drawPart(m, x, y, z, sx, sy, sz, rx, ry, rz, c, r, mt, e, tx);
+        if (o.model === 'tree') {
+          dp(meshes.cyl, o.x, o.y - s*0.2, o.z, s*0.42, s*1.8, s*0.42, 0, o.ry, 0, '#8c6239', 0.85, 0, 0, 0);
+          dp(meshes.cone, o.x, o.y + s*0.8, o.z, s*2.0, s*1.5, s*2.0, 0, o.ry, 0, o.color || '#a6e3a1', 0.75, 0, 0.08, 0);
+          dp(meshes.cone, o.x, o.y + s*1.6, o.z, s*1.4, s*1.3, s*1.4, 0, o.ry + 0.5, 0, '#94e2d5', 0.7, 0, 0.12, 0);
+        } else if (o.model === 'pillar') {
+          dp(meshes.box, o.x, o.y - o.sy*0.44, o.z, o.sx*1.25, o.sy*0.12, o.sz*1.25, 0, o.ry, 0, '#45475a', 0.5, 0.3, 0.05, 3);
+          dp(meshes.cyl, o.x, o.y, o.z, o.sx*0.85, o.sy*0.82, o.sz*0.85, 0, o.ry, 0, o.color, 0.35, 0.4, 0.15, 0);
+          dp(meshes.box, o.x, o.y + o.sy*0.44, o.z, o.sx*1.25, o.sy*0.12, o.sz*1.25, 0, o.ry, 0, o.color, 0.3, 0.5, 0.35, 3);
+        } else if (o.model === 'tower') {
+          dp(meshes.box, o.x, o.y, o.z, o.sx, o.sy*0.75, o.sz, 0, o.ry, 0, '#313244', 0.65, 0.2, 0.05, 3);
+          dp(meshes.cyl, o.x, o.y + o.sy*0.42, o.z, o.sx*0.85, o.sy*0.2, o.sz*0.85, 0, o.ry, 0, o.color, 0.4, 0.4, 0.25, 0);
+          dp(meshes.cone, o.x, o.y + o.sy*0.72, o.z, o.sx*1.05, o.sy*0.45, o.sz*1.05, 0, o.ry, 0, o.color, 0.3, 0.5, 0.35, 0);
+        } else if (o.model === 'crystal') {
+          dp(meshes.crystal, o.x, o.y, o.z, o.sx, o.sy, o.sz, o.rx, o.ry, o.rz, o.color, 0.12, 0.7, 0.75, 0);
+        } else if (o.model === 'sphere') {
+          dp(meshes.sphere, o.x, o.y, o.z, o.sx, o.sy, o.sz, o.rx, o.ry, o.rz, o.color, o.rough, o.metal, o.emissive, 0);
+        } else {
+          dp(meshes.box, o.x, o.y, o.z, o.sx, o.sy, o.sz, o.rx, o.ry, o.rz, o.color, o.rough, o.metal, o.emissive, o.tex);
+        }
+      }
+
+      function drawCyberKnight(rp, isShadow) {
+        if (rp.dead) return;
+        const x = rp.x, y = rp.y, z = rp.z, ry = -rp.yaw;
+        const swing = rp.moving ? Math.sin(rp.walkPhase) * 0.45 : 0;
+        const rx = Math.cos(rp.yaw), rz = Math.sin(rp.yaw), fx = Math.sin(rp.yaw), fz = -Math.cos(rp.yaw);
+        const dp = isShadow
+          ? (m, px, py, pz, sx, sy, sz, arx, ary, arz) => drawShadowPart(m, px, py, pz, sx, sy, sz, arx, ary, arz)
+          : (m, px, py, pz, sx, sy, sz, arx, ary, arz, c, r, mt, e) => drawPart(m, px, py, pz, sx, sy, sz, arx, ary, arz, c, r, mt, e, 0);
+        dp(meshes.box, x - rx*0.18, y - 0.75, z - rz*0.18, 0.24, 0.75, 0.26, swing, ry, 0, '#313244', 0.5, 0.3, 0.05);
+        dp(meshes.box, x + rx*0.18, y - 0.75, z + rz*0.18, 0.24, 0.75, 0.26, -swing, ry, 0, '#313244', 0.5, 0.3, 0.05);
+        dp(meshes.box, x, y - 0.05, z, 0.68, 0.78, 0.4, 0, ry, 0, rp.color, 0.3, 0.5, 0.25);
+        dp(meshes.sphere, x - rx*0.44, y + 0.22, z - rz*0.44, 0.28, 0.28, 0.28, 0, ry, 0, '#f5c2e7', 0.25, 0.6, 0.35);
+        dp(meshes.sphere, x + rx*0.44, y + 0.22, z + rz*0.44, 0.28, 0.28, 0.28, 0, ry, 0, '#f5c2e7', 0.25, 0.6, 0.35);
+        dp(meshes.sphere, x, y + 0.6, z, 0.52, 0.5, 0.52, 0, ry, 0, '#1e1e2e', 0.25, 0.6, 0.15);
+        dp(meshes.cone, x - rx*0.18, y + 0.92, z - rz*0.18, 0.16, 0.24, 0.16, 0, ry, 0.15, rp.color, 0.2, 0.5, 0.6);
+        dp(meshes.cone, x + rx*0.18, y + 0.92, z + rz*0.18, 0.16, 0.24, 0.16, 0, ry, -0.15, rp.color, 0.2, 0.5, 0.6);
+        dp(meshes.box, x + fx*0.23, y + 0.6, z + fz*0.23, 0.34, 0.12, 0.12, 0, ry, 0, '#f9e2af', 0.1, 0.2, 0.95);
+        dp(meshes.box, x + fx*0.48 + rx*0.32, y + 0.08, z + fz*0.48 + rz*0.32, 0.12, 0.16, 0.95, 0, ry, 0, '#fab387', 0.3, 0.7, 0.15);
+      }
+
+      // ==================== MAIN LOOP ====================
+      let lastT = performance.now();
+      function tick(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+        lastT = now;
+
+        if (joined) {
+          if (player.dead) {
+            player.respawnTimer -= dt;
+            document.getElementById('respawn-txt').textContent = 'Респавн через ' + Math.max(0, player.respawnTimer).toFixed(1) + ' с...';
+            if (player.respawnTimer <= 0) spawnToTeamBase();
+          } else {
+            if (player.shootCd > 0) player.shootCd -= dt;
+            if (player.recoil > 0) player.recoil = Math.max(0, player.recoil - dt * 5);
+
+            if (player.reloading) {
+              player.reloadTimer -= dt;
+              const pct = Math.min(100, (1 - player.reloadTimer / player.reloadDur) * 100);
+              document.getElementById('reload-fill').style.width = pct + '%';
+              if (player.reloadTimer <= 0) {
+                player.reloading = false;
+                document.getElementById('reload-bar-wrap').style.display = 'none';
+                const max = WEAPONS[player.weapon].maxAmmo;
+                if (player.weapon === 'rifle') {
+                  const take = Math.min(max - player.ammo, player.reserve);
+                  player.ammo += take; player.reserve -= take;
+                } else {
+                  const take = Math.min(max - player.ammo, player.sniperReserve);
+                  player.ammo += take; player.sniperReserve -= take;
+                }
+                sfx(380, 90, 'triangle');
+              }
+            }
+
+            player.yaw += mouse.dx;
+            player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - mouse.dy));
+            mouse.dx = 0; mouse.dy = 0;
+            if (held.has('q') || held.has('arrowleft')) player.yaw -= 2.1 * dt;
+            if (held.has('e') || held.has('arrowright')) player.yaw += 2.1 * dt;
+
+            const fx = Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+            const rx = Math.cos(player.yaw), rz = Math.sin(player.yaw);
+            let mx = 0, mz = 0;
+            if (held.has('w')) { mx += fx; mz += fz; }
+            if (held.has('s')) { mx -= fx; mz -= fz; }
+            if (held.has('d')) { mx += rx; mz += rz; }
+            if (held.has('a')) { mx -= rx; mz -= rz; }
+            const ml = Math.hypot(mx, mz);
+            player.moving = ml > 0.01;
+            if (player.moving) { mx /= ml; mz /= ml; player.walkPhase += dt * 10; }
+            const spd = held.has('shift') ? 10.2 : 6.8;
+            player.x += mx * spd * dt; player.z += mz * spd * dt;
+
+            const prevY = player.y;
+            if (held.has('space') && player.grounded) { player.vy = 8.0; player.grounded = false; sfx(260, 70, 'triangle'); }
+            player.vy -= 17.0 * dt; player.y += player.vy * dt; player.grounded = false;
+            resolveCollisions(prevY);
+
+            if (held.has('f') || mouse.down) fire();
+
+            for (const o of world) {
+              if (!o.alive || !o.isTrigger) continue;
+              const hit = Math.hypot(player.x - o.x, player.z - o.z) < o.radius && Math.abs(player.y - o.y) < 3.5;
+              if (hit && !inTrigger.has(o.id)) { inTrigger.add(o.id); scriptRuntime.emitTriggerEnter(o); }
+              else if (!hit && inTrigger.has(o.id)) { inTrigger.delete(o.id); scriptRuntime.emitTriggerExit(o); }
+            }
+          }
+          scriptRuntime.tick(dt);
+
+          if (fbReady && playersRef && now - lastSync > 60) {
+            lastSync = now;
+            playersRef.child(myId).update({ x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(3), moving: player.moving, dead: player.dead, ts: Date.now() });
+          }
+        } else {
+          player.yaw += dt * 0.18;
+        }
+
+        for (const rp of remotePlayers.values()) {
+          const l = Math.min(1, dt * 12);
+          rp.x += (rp.tx - rp.x) * l; rp.y += (rp.ty - rp.y) * l; rp.z += (rp.tz - rp.z) * l; rp.yaw += (rp.tyaw - rp.yaw) * l;
+          if (rp.moving) rp.walkPhase += dt * 10;
+        }
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i]; p.life -= dt;
+          if (p.life <= 0) { particles.splice(i, 1); continue; }
+          p.vy -= 9.8 * dt; p.x += p.vx * dt; p.y = Math.max(0.08, p.y + p.vy * dt); p.z += p.vz * dt;
+        }
+
+        document.getElementById('hud-hp').style.width = player.hp + '%';
+        document.getElementById('hud-hp-txt').textContent = Math.round(player.hp);
+        const res = player.weapon === 'rifle' ? player.reserve : player.sniperReserve;
+        document.getElementById('hud-ammo').textContent = player.ammo + '/' + res;
+        document.getElementById('hud-score').textContent = '🎯 ' + player.score;
+        document.getElementById('score-red').textContent = teamScores.red;
+        document.getElementById('score-blue').textContent = teamScores.blue;
+
+        // 1) Shadow Map Pass
+        if (isGL2 && shadowFbo) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+          gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+          gl.clear(gl.DEPTH_BUFFER_BIT);
+          gl.useProgram(shadowProg); boundMesh = null;
+          for (let i = 0; i < world.length; i++) {
+            const o = world[i];
+            if (!o.alive || o.model === 'none' || o.model === 'plane') continue;
+            drawDetailedModel(o, true);
+          }
+          for (const rp of remotePlayers.values()) drawCyberKnight(rp, true);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        }
+
+        // 2) Main PBR Pass
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        const fx = Math.sin(player.yaw)*Math.cos(player.pitch), fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw)*Math.cos(player.pitch);
+        const rx = Math.cos(player.yaw), rz = Math.sin(player.yaw), ux = -rz*fy, uy = rz*fx - rx*fz, uz = rx*fy;
+        const fov = player.scoped ? WEAPONS.sniper.fov : WEAPONS.rifle.fov;
+        m4PerspInto(_mProj, fov, canvas.width / Math.max(1, canvas.height), 0.12, 160);
+        m4LookAtInto(_mView, player.x, player.y + 0.65, player.z, player.x + fx, player.y + 0.65 + fy, player.z + fz);
+        m4MulInto(_mVP, _mProj, _mView);
+
+        gl.depthMask(false); gl.useProgram(skyProg);
+        gl.uniform3f(skyLoc.uF, fx, fy, fz); gl.uniform3f(skyLoc.uR, rx, 0, rz); gl.uniform3f(skyLoc.uU, ux, uy, uz);
+        gl.uniform3f(skyLoc.uSun, 0.55, 0.52, -0.62); gl.uniform1f(skyLoc.uTime, now * 0.001);
+        gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.enableVertexAttribArray(skyLoc.aP); gl.vertexAttribPointer(skyLoc.aP, 2, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.depthMask(true);
+
+        gl.useProgram(pbrProg); boundMesh = null;
+        gl.uniform3f(pbrLoc.uCam, player.x, player.y + 0.65, player.z);
+        gl.uniform3f(pbrLoc.uSun, 0.55, 0.65, -0.5);
+        gl.uniformMatrix4fv(pbrLoc.uLightVP, false, _mLVP);
+        gl.uniform1f(pbrLoc.uHasShadow, isGL2 && shadowTex ? 1.0 : 0.0);
+        if (isGL2 && shadowTex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(pbrLoc.uShadowMap, 0); }
+
+        for (let i = 0; i < world.length; i++) {
+          const o = world[i];
+          if (!o.alive || o.model === 'none') continue;
+          drawDetailedModel(o, false);
+        }
+        for (const rp of remotePlayers.values()) drawCyberKnight(rp, false);
+        for (const p of particles) drawPart(meshes.box, p.x, p.y, p.z, p.size, p.size, p.size, 0, 0, 0, p.col, 0.2, 0.1, 0.8, 0);
+
+        // First-Person Weapon (Rifle or Sniper with reload tilt)
+        if (joined && !player.dead && !player.scoped) {
+          const bob = player.moving ? Math.sin(player.walkPhase) * 0.035 : 0;
+          const relDrop = player.reloading ? Math.sin((1 - player.reloadTimer / player.reloadDur) * Math.PI) * 0.28 : 0;
+          const wx = player.x + fx*0.95 + rx*0.36, wy = player.y + 0.34 + bob - player.recoil*0.08 - relDrop, wz = player.z + fz*0.95 + rz*0.36;
+          const isSnip = player.weapon === 'sniper';
+          drawPart(meshes.box, wx, wy, wz, 0.11, 0.14, isSnip ? 0.95 : 0.72, player.pitch - relDrop, -player.yaw, 0, isSnip ? '#45475a' : '#313244', 0.3, 0.7, 0.1, 0);
+          drawPart(meshes.cyl, wx + fx*0.42, wy + fy*0.42 + 0.02, wz + fz*0.42, 0.04, isSnip ? 0.75 : 0.45, 0.04, player.pitch + Math.PI/2, -player.yaw, 0, isSnip ? '#f38ba8' : '#fab387', 0.2, 0.8, 0.3, 0);
+          drawPart(meshes.box, wx, wy + 0.1, wz, 0.06, 0.06, isSnip ? 0.34 : 0.2, player.pitch - relDrop, -player.yaw, 0, '#89dceb', 0.1, 0.3, 0.85, 0);
+        }
+
+        // 3) RTX Volumetric Light Beams (Additive Blend)
+        if (beams.length > 0) {
+          gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false);
+          gl.useProgram(beamProg);
+          gl.bindBuffer(gl.ARRAY_BUFFER, meshes.cyl.p); gl.enableVertexAttribArray(beamLoc.aP); gl.vertexAttribPointer(beamLoc.aP, 3, gl.FLOAT, false, 0, 0);
+          for (let i = 0; i < beams.length; i++) {
+            const b = beams[i];
+            m4ModelInto(_mModel, b.x, b.y + b.h * 0.5, b.z, b.r * 2, b.h, b.r * 2, 0, 0, 0);
+            m4MulInto(_mMVP, _mVP, _mModel);
+            gl.uniformMatrix4fv(beamLoc.uMVP, false, _mMVP);
+            gl.uniform3fv(beamLoc.uCol, hexToRgb(b.color));
+            gl.uniform1f(beamLoc.uAlpha, b.alpha);
+            gl.drawArrays(gl.TRIANGLES, 0, meshes.cyl.count);
+          }
+          gl.depthMask(true); gl.disable(gl.BLEND);
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      window.joinGame = async () => {
+        myName = document.getElementById('p-name').value.trim() || 'CyberCat';
+        roomName = (document.getElementById('p-room').value.trim() || 'uwu_cyber_arena').replace(/[.#$\[\]]/g, '_');
+        const lobby = document.getElementById('lobby');
+        lobby.classList.add('hidden');
+        lobby.style.display = 'none';
+        if (roomsListenerRef) { roomsListenerRef.off(); roomsListenerRef = null; }
+        joined = true;
+        await connectFirebaseRoom();
+      };
+
+      fetch('game.uwuscript').then(r => r.text()).then(code => {
+        scriptRuntime.execute(code);
+      }).catch(err => addFeed('Помилка game.uwuscript: ' + err.message));
+
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

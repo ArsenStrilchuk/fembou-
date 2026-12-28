@@ -1,0 +1,120 @@
+~ UwU Cyber Clash — Capture Point (Red vs Blue) + 30s Random Point Respawn + RTX Beams
+clear_scene_paw()
+
+~ Червона база (Північ, z = -24) та Синя база (Південь, z = 24)
+spawn_box_paw("Червона_База", 0, 0.4, -24, 10, 0.8, 6, "#f38ba8", { emissive: 0.2 })
+spawn_model_paw("tower", "Башта_Red_L", -7, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, "#f38ba8")
+spawn_model_paw("tower", "Башта_Red_R", 7, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, "#f38ba8")
+
+spawn_box_paw("Синя_База", 0, 0.4, 24, 10, 0.8, 6, "#89dceb", { emissive: 0.2 })
+spawn_model_paw("tower", "Башта_Blue_L", -7, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, "#89dceb")
+spawn_model_paw("tower", "Башта_Blue_R", 7, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, "#89dceb")
+
+~ Центральні колони з кам’яною текстурою
+const_paw PILLAR_COLS = ["#cba6f7", "#89dceb", "#fab387", "#a6e3a1"]
+for_paw i in 0..4 {
+  nyaa ang = i * (PI_NYAN / 2) + 0.78
+  spawn_model_paw("pillar", "Колона_" + i, cos_nyan(ang) * 9.5, 2.4, sin_nyan(ang) * 9.5, { x: 1.5, y: 4.8, z: 1.5 }, PILLAR_COLS[i])
+}
+
+~ Коробки-укриття по всій арені (текстуровані ящики!)
+const_paw CRATES = [
+  [-5, 0.9, -12, 1.8], [5, 0.9, -12, 1.8], [0, 0.9, -15, 2.0],
+  [-5, 0.9, 12, 1.8],  [5, 0.9, 12, 1.8],  [0, 0.9, 15, 2.0],
+  [-13, 1.0, -5, 2.0], [-13, 1.0, 5, 2.0], [-15, 2.5, 0, 1.6],
+  [13, 1.0, -5, 2.0],  [13, 1.0, 5, 2.0],  [15, 2.5, 0, 1.6],
+  [-4, 0.8, 0, 1.6],   [4, 0.8, 0, 1.6]
+]
+for_paw i in 0..len_paw(CRATES) {
+  nyaa c = CRATES[i]
+  spawn_crate_paw("Ящик_" + i, c[0], c[1], c[2], c[3], i % 2 === 0 ? "#c6925e" : "#7f849c")
+}
+
+~ Кібер-ліс навколо арени
+for_paw i in 0..16 {
+  nyaa ang = i * (PI_NYAN * 2 / 16) + 0.2
+  nyaa rad = 28 + (i % 3) * 3.5
+  spawn_model_paw("tree", "Дерево_" + i, cos_nyan(ang) * rad, 1.4, sin_nyan(ang) * rad, 1.6, "#a6e3a1")
+}
+
+~ 2 Джамп-пади
+spawn_box_paw("Батут_L_Плат", -15, 0.25, 0, 3.0, 0.5, 3.0, "#a6e3a1", { emissive: 0.45 })
+spawn_trigger_paw("Батут_L", -15, 1.0, 0, 2.2, "#a6e3a1")
+spawn_box_paw("Батут_R_Плат", 15, 0.25, 0, 3.0, 0.5, 3.0, "#89dceb", { emissive: 0.45 })
+spawn_trigger_paw("Батут_R", 15, 1.0, 0, 2.2, "#89dceb")
+
+~ Точка Захоплення (переспавнюється кожні 30 сек у рандомне місце!)
+const_paw POINT_SPOTS = [
+  [0, 0], [-9, -8], [9, 8], [-9, 8], [9, -8], [0, -10], [0, 10]
+]
+spawn_model_paw("crystal", "Точка_Кристал", 0, 2.4, 0, 1.4, "#f9e2af")
+spawn_trigger_paw("Точка_Тригер", 0, 1.5, 0, 3.4, "#f9e2af")
+nyaa pointBeam = spawn_beam_paw(0, 0, 0, 2.4, 24, "#f9e2af", 0.28)
+
+~ Сонячні RTX-промені крізь башти
+spawn_beam_paw(-7, 6, -25, 1.8, 18, "#f5c2e7", 0.14)
+spawn_beam_paw(7, 6, 25, 1.8, 18, "#89dceb", 0.14)
+
+hud_msg_paw("⚡ Захоплюй Точку (світловий промінь) — вона змінюється кожні 30с!")
+
+nyaa t = 0
+nyaa pointTimer = 30.0
+nyaa holdTick = 0
+nyaa inPoint = bad_boy
+
+on_update((dt) => {
+  t += dt
+  pointTimer -= dt
+  nyaa st = capture_state_paw(undefined, undefined, undefined, pointTimer)
+
+  set_pos_paw("Точка_Кристал", st.x, 2.4 + sin_nyan(t * 3.0) * 0.35, st.z)
+  set_rot_paw("Точка_Кристал", 0, t * 2.4, 0)
+  set_pos_paw("Точка_Тригер", st.x, 1.5, st.z)
+
+  nyaa pCol = st.owner === "red" ? "#f38ba8" : (st.owner === "blue" ? "#89dceb" : "#f9e2af")
+  set_color_paw("Точка_Кристал", pCol)
+  set_beam_paw(pointBeam, st.x, st.z, pCol)
+
+  if_cute (inPoint) {
+    holdTick += dt
+    if_cute (holdTick >= 1.0) {
+      holdTick = 0
+      add_team_score_paw(st.team, 10)
+      player_score_paw(10)
+      sfx_paw(520, 90, "sine")
+    }
+  }
+
+  if_cute (pointTimer <= 0) {
+    pointTimer = 30.0
+    nyaa pick = POINT_SPOTS[rand_nyan(len_paw(POINT_SPOTS))]
+    sync_point_paw(pick[0], pick[1], "neutral")
+    explosion_paw(pick[0], 2.2, pick[1], 1.8)
+    sfx_paw(680, 200, "triangle")
+    log_paw("📍 Нова Точка Захоплення заспавнилась!")
+  }
+})
+
+on_trigger_enter("Точка_Тригер", () => {
+  inPoint = good_boy
+  nyaa st = capture_state_paw()
+  sync_point_paw(st.x, st.z, st.team)
+  hud_msg_paw("🔥 Ти в Точці! Утримуй її для своєї команди (+10/сек)!")
+})
+
+on_trigger_exit("Точка_Тригер", () => {
+  inPoint = bad_boy
+  hud_msg_paw("")
+})
+
+on_trigger_enter("Батут_L", () => {
+  nyaa p = player_pos_paw()
+  player_pos_paw(p.x + 2.5, 8.2, p.z)
+  sfx_paw(420, 140, "sine")
+})
+
+on_trigger_enter("Батут_R", () => {
+  nyaa p = player_pos_paw()
+  player_pos_paw(p.x - 2.5, 8.2, p.z)
+  sfx_paw(420, 140, "sine")
+})
