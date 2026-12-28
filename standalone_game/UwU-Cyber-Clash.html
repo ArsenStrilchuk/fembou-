@@ -113,11 +113,19 @@
       background: rgba(17, 17, 27, 0.82); border: 2px solid rgba(245, 194, 231, 0.35);
       box-shadow: 0 8px 24px rgba(0,0,0,0.45); pointer-events: none;
     }
+    #nametags { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+    .nametag {
+      position: absolute; transform: translate(-50%, -100%);
+      background: rgba(17, 17, 27, 0.78); padding: 2px 7px; border-radius: 7px;
+      font-size: 11px; font-weight: 800; white-space: nowrap;
+      border: 1px solid rgba(255,255,255,0.2); text-shadow: 0 1px 3px #000;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
+  <div id="nametags"></div>
   <div id="scope-overlay"></div>
   <div id="crosshair"></div>
 
@@ -736,6 +744,7 @@ window.UWU_FIREBASE_CONFIG = {
       const player = {
         x: 0, y: 1.2, z: 22, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.05,
         grounded: true, coyote: 0, crouch: false, eyeOffset: 0.65, landDip: 0,
+        flipSpin: 0, flipDir: -1, flipKnock: false,
         hp: 100, score: 0, team: 'blue', dead: false, flipped: false, respawnTimer: 0,
         weapon: 'rifle', reloading: false, reloadTimer: 0, reloadDur: 1.5, scoped: false,
         shootCd: 0, recoil: 0, camRecoilPitch: 0, camRecoilYaw: 0, walkPhase: 0, moving: false
@@ -758,12 +767,13 @@ window.UWU_FIREBASE_CONFIG = {
         if (player.dead) return;
         player.dead = true;
         player.flipped = true;
-        player.respawnTimer = 4.0;
+        player.respawnTimer = 1.5;
         player.scoped = false;
         document.getElementById('scope-overlay').style.display = 'none';
         document.getElementById('respawn-title').textContent = '🤸 КОЛЯСКА ПЕРЕКИНУЛАСЬ!';
         document.getElementById('respawn-overlay').style.display = 'flex';
-        addFeed('🦽 ' + (reason || 'Коляска перекинулась! Респавн 4с'));
+        spawnBurst(player.x, player.y, player.z, player.team === 'red' ? '#f38ba8' : '#89dceb', 24);
+        addFeed('🦽 ' + (reason || 'Коляска перекинулась! Респавн 1.5с'));
         sfx(130, 220, 'sawtooth');
       }
 
@@ -791,8 +801,12 @@ window.UWU_FIREBASE_CONFIG = {
         player.hp = 100;
         player.dead = false;
         player.flipped = false;
+        player.flipSpin = 0;
+        player.flipKnock = false;
         player.scoped = false;
         document.getElementById('respawn-title').textContent = '💀 ТИ ЗАГИНУВ!';
+        spawnBurst(player.x, player.y, player.z, player.team === 'red' ? '#f38ba8' : '#89dceb', 22);
+        if (fbReady && eventsRef) sendFbEvent({ type: 'spawn_fx', x: player.x, y: player.y, z: player.z, team: player.team });
         document.getElementById('scope-overlay').style.display = 'none';
         for (const k of Object.keys(WEAPONS)) {
           weaponState[k].ammo = WEAPONS[k].maxAmmo;
@@ -957,7 +971,7 @@ window.UWU_FIREBASE_CONFIG = {
               remotePlayers.set(pid, rp);
               addFeed((rp.team === 'red' ? '🔴 ' : '🔵 ') + rp.name + ' увійшов у гру');
             } else {
-              rp.tx = p.x ?? rp.tx; rp.ty = p.y ?? rp.ty; rp.tz = p.tz ?? rp.tz; rp.tyaw = p.yaw ?? rp.tyaw;
+              rp.tx = p.x ?? rp.tx; rp.ty = p.y ?? rp.ty; rp.tz = p.z ?? rp.tz; rp.tyaw = p.yaw ?? rp.tyaw;
               rp.team = p.team || rp.team; rp.color = col; rp.name = p.name || rp.name; rp.moving = !!p.moving; rp.dead = !!p.dead; rp.flipped = !!p.flipped;
             }
           }
@@ -985,19 +999,32 @@ window.UWU_FIREBASE_CONFIG = {
             if (ev.type === 'shot') {
               spawnExplosion(ev.hx || 0, ev.hy || 1, ev.hz || 0, 0.55);
               sfx(ev.weapon === 'sniper' ? 105 : 180, 75, 'sawtooth');
+            } else if (ev.type === 'spawn_fx') {
+              spawnBurst(ev.x || 0, ev.y || 1.2, ev.z || 0, ev.team === 'red' ? '#f38ba8' : '#89dceb', 20);
+            } else if (ev.type === 'wheelchair_knock' && ev.targetId === myId && !player.dead) {
+              player.vy = 7.8;
+              player.grounded = false;
+              player.flipKnock = true;
+              player.flipSpin = 1.0;
+              player.flipDir = -1;
+              addFeed('🦽 Влучили в коляску! Ти підлетів і перекидаєшся!');
+              sfx(190, 180, 'sawtooth');
             } else if (ev.type === 'pvp_hit' && ev.targetId === myId && !player.dead) {
               player.hp = Math.max(0, player.hp - (ev.dmg || 25));
               sfx(110, 120, 'square');
-              addFeed('💥 В тебе влучив ' + (ev.fromName || 'ворог') + ' (-' + (ev.dmg || 25) + ')');
+              addFeed(`💥 ${ev.zone === 'head' ? 'HEADSHOT! ' : ''}${ev.fromName || 'Ворог'} (-${ev.dmg || 25} HP)`);
               if (player.hp <= 0) {
                 player.dead = true;
-                player.respawnTimer = 2.5;
+                player.respawnTimer = 1.5;
+                document.getElementById('respawn-title').textContent = ev.zone === 'head' ? '💀 ХЕДШОТ!' : '💀 ТИ ЗАГИНУВ!';
                 document.getElementById('respawn-overlay').style.display = 'flex';
-                sendFbEvent({ type: 'pvp_kill', killerId: ev.from, victim: myName });
+                spawnBurst(player.x, player.y, player.z, player.team === 'red' ? '#f38ba8' : '#89dceb', 28);
+                sendFbEvent({ type: 'pvp_kill', killerId: ev.from, victim: myName, x: player.x, y: player.y, z: player.z, team: player.team });
               }
             } else if (ev.type === 'pvp_kill') {
+              spawnBurst(ev.x || 0, ev.y || 1.2, ev.z || 0, ev.team === 'red' ? '#f38ba8' : '#89dceb', 28);
               if (ev.killerId === myId) { player.score += 100; addFeed('🏆 ФРАГ! +100 очок'); }
-              else addFeed('⚔️ ' + ev.victim + ' вибув!');
+              else addFeed('⚔️ ' + ev.victim + ' розлетівся на частинки!');
             } else {
               scriptRuntime.emitNetMessage(ev);
             }
@@ -1027,6 +1054,11 @@ window.UWU_FIREBASE_CONFIG = {
           particles.push({ x, y, z, vx: (Math.random()-0.5)*7*power, vy: Math.random()*5.5*power, vz: (Math.random()-0.5)*7*power, life: 0.35+Math.random()*0.35, size: 0.16+Math.random()*0.14, col: i%2?'#f5c2e7':'#89dceb' });
         }
       }
+      function spawnBurst(x, y, z, col, count = 24) {
+        for (let i = 0; i < count; i++) {
+          particles.push({ x, y: y + 0.4, z, vx: (Math.random()-0.5)*9, vy: 2 + Math.random()*7, vz: (Math.random()-0.5)*9, life: 0.5+Math.random()*0.5, size: 0.15+Math.random()*0.18, col: i%3===0 ? '#f9e2af' : col });
+        }
+      }
       function findObj(idOrName) { return world.find(o => o.alive && (o.id === idOrName || o.name === idOrName)) || null; }
 
       const api = {
@@ -1054,6 +1086,12 @@ window.UWU_FIREBASE_CONFIG = {
           player.vy = (iy !== undefined) ? iy : player.vy;
           player.vz += iz || 0;
           player.grounded = false;
+          if (Math.random() < 0.20) {
+            player.flipSpin = 1.0;
+            player.flipDir = Math.random() < 0.7 ? -1 : 1;
+            addFeed(player.flipDir < 0 ? '🤸 ЗАДНЄ 360° САЛЬТО НА КОЛЯСЦІ!' : '🤸 ПЕРЕДНЄ 360° САЛЬТО!');
+            sfx(620, 140, 'triangle');
+          }
         },
         weather_state_paw: () => weather,
         player_score_paw: (d) => { if (d) player.score += d; return player.score; },
@@ -1179,25 +1217,37 @@ window.UWU_FIREBASE_CONFIG = {
         const eyeY = player.y + player.eyeOffset;
         let hx = player.x + fx * 38, hy = eyeY + fy * 38, hz = player.z + fz * 38;
 
-        for (let i = 1; i <= 80; i++) {
-          const px = player.x + fx*0.65*i, py = eyeY + fy*0.65*i, pz = player.z + fz*0.65*i;
+        for (let i = 1; i <= 180; i++) {
+          const px = player.x + fx*0.35*i, py = eyeY + fy*0.35*i, pz = player.z + fz*0.35*i;
           let hit = false;
           for (const rp of remotePlayers.values()) {
             if (rp.dead || rp.team === player.team) continue;
-            if (Math.hypot(px - rp.x, pz - rp.z) < 0.85 && Math.abs(py - rp.y) < 1.45) {
+            const distXZ = Math.hypot(px - rp.x, pz - rp.z);
+            const relY = py - rp.y;
+            let zone = null, mult = 1.0;
+            if (relY > 0.24 && relY < 0.85 && distXZ < 0.42) { zone = 'head'; mult = 2.0; }
+            else if (relY >= -0.35 && relY <= 0.24 && distXZ < 0.56) { zone = 'body'; mult = 1.0; }
+            else if (relY >= -1.10 && relY < -0.35 && distXZ < 0.68) { zone = 'wheelchair'; mult = 0.75; }
+            if (zone) {
               hx = px; hy = py; hz = pz; hit = true;
-              player.score += spec.dmg;
-              spawnExplosion(px, py, pz, 1.4);
-              sfx(460, 60, 'triangle');
-              sendFbEvent({ type: 'pvp_hit', targetId: rp.id, dmg: spec.dmg });
-              addFeed('🎯 Влучив у ' + rp.name + ' (-' + spec.dmg + ' HP)');
+              const dmg = Math.round(spec.dmg * mult);
+              player.score += dmg;
+              spawnExplosion(px, py, pz, zone === 'head' ? 1.8 : 1.3);
+              sfx(zone === 'head' ? 740 : 460, 75, 'triangle');
+              sendFbEvent({ type: 'pvp_hit', targetId: rp.id, dmg, zone });
+              if (zone === 'wheelchair' && Math.random() < 0.10) {
+                sendFbEvent({ type: 'wheelchair_knock', targetId: rp.id });
+                addFeed('🦽 Влучив у коляску ' + rp.name + '! Полетів у сальто!');
+              } else {
+                addFeed((zone === 'head' ? '💀 ХЕДШОТ! ' : '🎯 ') + rp.name + ' (-' + dmg + ' HP)');
+              }
               break;
             }
           }
           if (hit) break;
           for (const o of world) {
             if (!o.alive || !o.solid) continue;
-            if (Math.abs(px - o.x) < o.sx*0.55 && Math.abs(py - o.y) < o.sy*0.55 && Math.abs(pz - o.z) < o.sz*0.55) {
+            if (Math.abs(px - o.x) < o.sx*0.52 && Math.abs(py - o.y) < o.sy*0.52 && Math.abs(pz - o.z) < o.sz*0.52) {
               hx = px; hy = py; hz = pz; hit = true;
               spawnExplosion(px, py, pz, 0.5);
               break;
@@ -1228,7 +1278,10 @@ window.UWU_FIREBASE_CONFIG = {
           if (!player.grounded && player.vy < -5.5) {
             player.landDip = Math.min(0.28, -player.vy * 0.022);
             sfx(115, 55, 'sine');
-            if (player.vy < -15.5 && Math.random() < 0.35) {
+            if (player.flipKnock) {
+              player.flipKnock = false;
+              flipPlayer('Коляска впала після підкидання!');
+            } else if (player.vy < -15.5 && Math.random() < 0.35) {
               flipPlayer('Жорстке приземлення! Коляска не витримала!');
             }
           }
@@ -1458,6 +1511,10 @@ window.UWU_FIREBASE_CONFIG = {
               }
             }
 
+            if (player.flipSpin > 0) {
+              player.flipSpin = Math.max(0, player.flipSpin - dt * 1.35);
+            }
+
             if (held.has('f') || mouse.down) fire();
 
             for (const o of world) {
@@ -1469,7 +1526,7 @@ window.UWU_FIREBASE_CONFIG = {
           }
           scriptRuntime.tick(dt);
 
-          if (fbReady && playersRef && now - lastSync > 60) {
+          if (fbReady && playersRef && now - lastSync > 45) {
             lastSync = now;
             playersRef.child(myId).update({ x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(3), moving: player.moving, dead: player.dead, flipped: player.flipped, ts: Date.now() });
           }
@@ -1478,7 +1535,7 @@ window.UWU_FIREBASE_CONFIG = {
         }
 
         for (const rp of remotePlayers.values()) {
-          const l = Math.min(1, dt * 12);
+          const l = Math.min(1, dt * 16);
           rp.x += (rp.tx - rp.x) * l; rp.y += (rp.ty - rp.y) * l; rp.z += (rp.tz - rp.z) * l; rp.yaw += (rp.tyaw - rp.yaw) * l;
           if (rp.moving) rp.walkPhase += dt * 10;
         }
@@ -1514,7 +1571,8 @@ window.UWU_FIREBASE_CONFIG = {
         // 2) Main PBR Pass
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        const fx = Math.sin(player.yaw)*Math.cos(player.pitch), fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw)*Math.cos(player.pitch);
+        const effPitch = player.pitch + (player.flipSpin > 0 ? player.flipDir * (1 - player.flipSpin) * Math.PI * 2 : 0);
+        const fx = Math.sin(player.yaw)*Math.cos(effPitch), fy = Math.sin(effPitch), fz = -Math.cos(player.yaw)*Math.cos(effPitch);
         const rx = Math.cos(player.yaw), rz = Math.sin(player.yaw), ux = -rz*fy, uy = rz*fx - rx*fz, uz = rx*fy;
         const fov = player.scoped ? WEAPONS.sniper.fov : WEAPONS[player.weapon].fov;
         const eyeY = player.y + player.eyeOffset - player.landDip;
@@ -1564,21 +1622,35 @@ window.UWU_FIREBASE_CONFIG = {
           }
         }
 
-        // First-Person Weapon (AK-47, Sniper, Deagle, Glock-18 with heavy kick & reload tilt)
+        // First-Person Detailed 3D Weapon Models (Receiver, Stock, Mag, Grip, Barrel, Muzzle, Scope)
         if (joined && !player.dead && !player.scoped) {
           const spec = WEAPONS[player.weapon];
           const bob = player.moving ? Math.sin(player.walkPhase) * 0.035 : Math.sin(now * 0.002) * 0.005;
           const relDrop = player.reloading ? Math.sin((1 - player.reloadTimer / player.reloadDur) * Math.PI) * 0.32 : 0;
           const kickBack = player.recoil * 0.18;
           const kickPitch = player.recoil * 0.32;
-          const wx = player.x + fx*(0.92 - kickBack) + rx*0.34;
+          const wx = player.x + fx*(0.90 - kickBack) + rx*0.33;
           const wy = eyeY - 0.30 + bob + player.recoil*0.05 - relDrop;
-          const wz = player.z + fz*(0.92 - kickBack) + rz*0.34;
-          const wPitch = player.pitch + kickPitch - relDrop * 1.2;
-          drawPart(meshes.box, wx, wy, wz, 0.10, 0.13, spec.len, wPitch, -player.yaw, 0, spec.bodyCol, 0.3, 0.7, 0.1, 0);
-          drawPart(meshes.cyl, wx + fx*(spec.len*0.48), wy + fy*(spec.len*0.48) + 0.02, wz + fz*(spec.len*0.48), 0.038, spec.barrelLen, 0.038, wPitch + Math.PI/2, -player.yaw, 0, spec.barrelCol, 0.2, 0.8, 0.3, 0);
-          if (player.weapon === 'sniper' || player.weapon === 'rifle') {
-            drawPart(meshes.box, wx, wy + 0.09, wz, 0.055, 0.055, player.weapon === 'sniper' ? 0.34 : 0.18, wPitch, -player.yaw, 0, '#89dceb', 0.1, 0.3, 0.85, 0);
+          const wz = player.z + fz*(0.90 - kickBack) + rz*0.33;
+          const wPitch = effPitch + kickPitch - relDrop * 1.2;
+          // Receiver & Grip
+          drawPart(meshes.box, wx, wy, wz, 0.095, 0.12, spec.len, wPitch, -player.yaw, 0, spec.bodyCol, 0.3, 0.7, 0.1, 0);
+          drawPart(meshes.box, wx - fx*0.14, wy - 0.11, wz - fz*0.14, 0.06, 0.14, 0.09, wPitch - 0.25, -player.yaw, 0, '#1e1e2e', 0.6, 0.2, 0.05, 0);
+          // Magazine
+          drawPart(meshes.box, wx + fx*0.05, wy - 0.13, wz + fz*0.05, 0.055, 0.17, 0.11, wPitch + 0.22, -player.yaw, 0, '#fab387', 0.4, 0.6, 0.08, 0);
+          // Stock (for rifles)
+          if (player.weapon === 'rifle' || player.weapon === 'sniper') {
+            drawPart(meshes.box, wx - fx*(spec.len*0.52), wy - 0.02, wz - fz*(spec.len*0.52), 0.075, 0.11, 0.28, wPitch, -player.yaw, 0, player.weapon === 'rifle' ? '#c6925e' : '#313244', 0.5, 0.3, 0.05, 0);
+          }
+          // Barrel & Muzzle Brake
+          drawPart(meshes.cyl, wx + fx*(spec.len*0.48), wy + fy*(spec.len*0.48) + 0.02, wz + fz*(spec.len*0.48), 0.036, spec.barrelLen, 0.036, wPitch + Math.PI/2, -player.yaw, 0, spec.barrelCol, 0.2, 0.85, 0.25, 0);
+          drawPart(meshes.box, wx + fx*(spec.len*0.48 + spec.barrelLen*0.48), wy + fy*(spec.len*0.48 + spec.barrelLen*0.48) + 0.02, wz + fz*(spec.len*0.48 + spec.barrelLen*0.48), 0.055, 0.055, 0.08, wPitch, -player.yaw, 0, '#181825', 0.3, 0.9, 0.1, 0);
+          // Scope / Sight
+          if (player.weapon === 'sniper') {
+            drawPart(meshes.cyl, wx, wy + 0.10, wz, 0.068, 0.40, 0.068, wPitch + Math.PI/2, -player.yaw, 0, '#181825', 0.2, 0.8, 0.15, 0);
+            drawPart(meshes.cyl, wx + fx*0.21, wy + fy*0.21 + 0.10, wz + fz*0.21, 0.074, 0.04, 0.074, wPitch + Math.PI/2, -player.yaw, 0, '#89dceb', 0.1, 0.3, 0.9, 0);
+          } else {
+            drawPart(meshes.box, wx, wy + 0.08, wz, 0.048, 0.048, 0.14, wPitch, -player.yaw, 0, '#89dceb', 0.1, 0.3, 0.8, 0);
           }
         }
 
@@ -1599,7 +1671,43 @@ window.UWU_FIREBASE_CONFIG = {
           gl.depthMask(true); gl.disable(gl.BLEND);
         }
 
-        // 4) Minimap
+        // 4) Floating 3D Nametags above players' heads
+        const ntBox = document.getElementById('nametags');
+        if (ntBox) {
+          const activeIds = new Set();
+          for (const rp of remotePlayers.values()) {
+            if (rp.dead && !rp.flipped) continue;
+            const nx = rp.x, ny = rp.y + (rp.flipped ? 0.6 : 1.35), nz = rp.z;
+            const cx = _mVP[0]*nx + _mVP[4]*ny + _mVP[8]*nz + _mVP[12];
+            const cy = _mVP[1]*nx + _mVP[5]*ny + _mVP[9]*nz + _mVP[13];
+            const cw = _mVP[3]*nx + _mVP[7]*ny + _mVP[11]*nz + _mVP[15];
+            let el = document.getElementById('nt-' + rp.id);
+            if (cw > 0.25 && cw < 85) {
+              activeIds.add('nt-' + rp.id);
+              const sx = (cx / cw * 0.5 + 0.5) * window.innerWidth;
+              const sy = (-cy / cw * 0.5 + 0.5) * window.innerHeight;
+              if (!el) {
+                el = document.createElement('div');
+                el.id = 'nt-' + rp.id;
+                el.className = 'nametag';
+                ntBox.appendChild(el);
+              }
+              el.textContent = (rp.team === 'red' ? '🔴 ' : '🔵 ') + rp.name + (rp.flipped ? ' 🤸' : '');
+              el.style.color = rp.team === 'red' ? '#f38ba8' : '#89dceb';
+              el.style.borderColor = el.style.color;
+              el.style.left = sx.toFixed(1) + 'px';
+              el.style.top = sy.toFixed(1) + 'px';
+              el.style.display = 'block';
+            } else if (el) {
+              el.style.display = 'none';
+            }
+          }
+          for (const ch of [...ntBox.children]) {
+            if (!activeIds.has(ch.id) && !remotePlayers.has(ch.id.slice(3))) ch.remove();
+          }
+        }
+
+        // 5) Minimap
         const mm = document.getElementById('minimap');
         if (mm) {
           const ctx = mm.getContext('2d');
@@ -1655,7 +1763,7 @@ window.UWU_FIREBASE_CONFIG = {
         await connectFirebaseRoom();
       };
 
-      scriptRuntime.execute("~ UwU Cyber Clash \u2014 Capture Point (Red vs Blue) + 30s Random Point Respawn + RTX Beams\nclear_scene_paw()\n\n~ \u0427\u0435\u0440\u0432\u043e\u043d\u0430 \u0431\u0430\u0437\u0430 (\u041f\u0456\u0432\u043d\u0456\u0447, z = -24) \u0442\u0430 \u0421\u0438\u043d\u044f \u0431\u0430\u0437\u0430 (\u041f\u0456\u0432\u0434\u0435\u043d\u044c, z = 24)\nspawn_box_paw(\"\u0427\u0435\u0440\u0432\u043e\u043d\u0430_\u0411\u0430\u0437\u0430\", 0, 0.4, -24, 12, 0.8, 6, \"#f38ba8\", { emissive: 0.2 })\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Red_L\", -8, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, \"#f38ba8\")\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Red_R\", 8, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, \"#f38ba8\")\n\nspawn_box_paw(\"\u0421\u0438\u043d\u044f_\u0411\u0430\u0437\u0430\", 0, 0.4, 24, 12, 0.8, 6, \"#89dceb\", { emissive: 0.2 })\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Blue_L\", -8, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, \"#89dceb\")\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Blue_R\", 8, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, \"#89dceb\")\n\n~ \u0422\u0430\u043a\u0442\u0438\u0447\u043d\u0456 \u0441\u0442\u0456\u043d\u0438-\u0443\u043a\u0440\u0438\u0442\u0442\u044f (\u043a\u0430\u043c'\u044f\u043d\u0430 \u043a\u043b\u0430\u0434\u043a\u0430)\nconst_paw WALLS = [\n  [-8, 1.4, -14, 5.5, 2.8, 1.2], [8, 1.4, -14, 5.5, 2.8, 1.2],\n  [-8, 1.4, 14, 5.5, 2.8, 1.2],  [8, 1.4, 14, 5.5, 2.8, 1.2],\n  [-16, 1.6, 0, 1.4, 3.2, 8.0],  [16, 1.6, 0, 1.4, 3.2, 8.0],\n  [0, 1.2, -7, 4.5, 2.4, 1.0],   [0, 1.2, 7, 4.5, 2.4, 1.0]\n]\nfor_paw i in 0..len_paw(WALLS) {\n  nyaa w = WALLS[i]\n  spawn_box_paw(\"\u0421\u0442\u0456\u043d\u0430_\" + i, w[0], w[1], w[2], w[3], w[4], w[5], \"#585b70\", { rough: 0.8, metal: 0.1 })\n}\n\n~ \u0426\u0435\u043d\u0442\u0440\u0430\u043b\u044c\u043d\u0456 \u043a\u043e\u043b\u043e\u043d\u0438\nconst_paw PILLAR_COLS = [\"#cba6f7\", \"#89dceb\", \"#fab387\", \"#a6e3a1\"]\nfor_paw i in 0..4 {\n  nyaa ang = i * (PI_NYAN / 2) + 0.78\n  spawn_model_paw(\"pillar\", \"\u041a\u043e\u043b\u043e\u043d\u0430_\" + i, cos_nyan(ang) * 10.5, 2.4, sin_nyan(ang) * 10.5, { x: 1.5, y: 4.8, z: 1.5 }, PILLAR_COLS[i])\n}\n\n~ \u0411\u0430\u0433\u0430\u0442\u043e\u0440\u0456\u0432\u043d\u0435\u0432\u0456 \u043a\u043e\u0440\u043e\u0431\u043a\u0438-\u0443\u043a\u0440\u0438\u0442\u0442\u044f \u043f\u043e \u0432\u0441\u0456\u0439 \u0430\u0440\u0435\u043d\u0456\nconst_paw CRATES = [\n  [-4, 0.9, -18, 1.8], [4, 0.9, -18, 1.8], [0, 0.9, -16, 2.0], [0, 2.6, -16, 1.4],\n  [-4, 0.9, 18, 1.8],  [4, 0.9, 18, 1.8],  [0, 0.9, 16, 2.0],  [0, 2.6, 16, 1.4],\n  [-12, 1.0, -7, 2.0], [-12, 2.8, -7, 1.5], [-12, 1.0, 7, 2.0], [-12, 2.8, 7, 1.5],\n  [12, 1.0, -7, 2.0],  [12, 2.8, -7, 1.5],  [12, 1.0, 7, 2.0],  [12, 2.8, 7, 1.5],\n  [-5, 0.9, 0, 1.8],   [5, 0.9, 0, 1.8],   [-7, 0.8, -3, 1.5], [7, 0.8, 3, 1.5],\n  [-19, 1.0, -10, 2.0],[19, 1.0, 10, 2.0], [-19, 1.0, 10, 2.0],[19, 1.0, -10, 2.0]\n]\nfor_paw i in 0..len_paw(CRATES) {\n  nyaa c = CRATES[i]\n  spawn_crate_paw(\"\u042f\u0449\u0438\u043a_\" + i, c[0], c[1], c[2], c[3], i % 2 === 0 ? \"#c6925e\" : \"#7f849c\")\n}\n\n~ \u041a\u0456\u0431\u0435\u0440-\u043b\u0456\u0441 \u043d\u0430\u0432\u043a\u043e\u043b\u043e \u0430\u0440\u0435\u043d\u0438\nfor_paw i in 0..16 {\n  nyaa ang = i * (PI_NYAN * 2 / 16) + 0.2\n  nyaa rad = 29 + (i % 3) * 3.5\n  spawn_model_paw(\"tree\", \"\u0414\u0435\u0440\u0435\u0432\u043e_\" + i, cos_nyan(ang) * rad, 1.4, sin_nyan(ang) * rad, 1.6, \"#a6e3a1\")\n}\n\n~ \u041c\u0435\u043c\u043d\u0456 3D-\u0441\u0442\u0430\u0442\u0443\u0457 \u043f\u043e \u043a\u0430\u0440\u0442\u0456 (\u041a\u0430\u0447\u043a\u0430, \u041a\u0456\u0442-\u0411\u043e\u0441, Sus-\u0422\u043e\u0442\u0435\u043c)\nspawn_model_paw(\"duck\", \"\u041c\u0435\u0433\u0430_\u041a\u0430\u0447\u043a\u0430\", -14, 1.2, -16, 1.8, \"#f9e2af\")\nspawn_trigger_paw(\"\u041a\u0430\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", -14, 1.5, -16, 3.0, \"#f9e2af\")\n\nspawn_model_paw(\"cat\", \"\u041a\u0456\u0442_\u0411\u043e\u0441\", 14, 1.2, 16, 1.8, \"#f5c2e7\")\nspawn_trigger_paw(\"\u041a\u0456\u0442_\u0422\u0440\u0438\u0433\u0435\u0440\", 14, 1.5, 16, 3.0, \"#f5c2e7\")\n\nspawn_model_paw(\"uwu_totem\", \"Sus_\u0422\u043e\u0442\u0435\u043c_1\", 14, 1.2, -16, 1.5, \"#f38ba8\")\nspawn_model_paw(\"uwu_totem\", \"Sus_\u0422\u043e\u0442\u0435\u043c_2\", -14, 1.2, 16, 1.5, \"#89dceb\")\n\n~ 4 \u041f\u043e\u043a\u0440\u0430\u0449\u0435\u043d\u0456 \u0411\u0430\u0442\u0443\u0442\u0438 \u0437 \u0440\u0435\u0430\u043b\u044c\u043d\u0438\u043c \u0444\u0456\u0437\u0438\u0447\u043d\u0438\u043c \u0456\u043c\u043f\u0443\u043b\u044c\u0441\u043e\u043c!\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_L_\u041f\u043b\u0430\u0442\", -19, 0.25, 0, 3.4, 0.5, 3.4, \"#a6e3a1\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_L\", -19, 1.0, 0, 2.4, \"#a6e3a1\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_R_\u041f\u043b\u0430\u0442\", 19, 0.25, 0, 3.4, 0.5, 3.4, \"#89dceb\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_R\", 19, 1.0, 0, 2.4, \"#89dceb\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_N_\u041f\u043b\u0430\u0442\", 0, 0.25, -13, 3.0, 0.5, 3.0, \"#f5c2e7\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_N\", 0, 1.0, -13, 2.2, \"#f5c2e7\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_S_\u041f\u043b\u0430\u0442\", 0, 0.25, 13, 3.0, 0.5, 3.0, \"#fab387\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_S\", 0, 1.0, 13, 2.2, \"#fab387\")\n\n~ \u0422\u043e\u0447\u043a\u0430 \u0417\u0430\u0445\u043e\u043f\u043b\u0435\u043d\u043d\u044f (\u043f\u0435\u0440\u0435\u0441\u043f\u0430\u0432\u043d\u044e\u0454\u0442\u044c\u0441\u044f \u043a\u043e\u0436\u043d\u0456 30 \u0441\u0435\u043a \u0443 \u0440\u0430\u043d\u0434\u043e\u043c\u043d\u0435 \u043c\u0456\u0441\u0446\u0435!)\nconst_paw POINT_SPOTS = [\n  [0, 0], [-9, -10], [9, 10], [-9, 10], [9, -10], [0, -11], [0, 11]\n]\nspawn_model_paw(\"crystal\", \"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", 0, 2.4, 0, 1.4, \"#f9e2af\")\nspawn_trigger_paw(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", 0, 1.5, 0, 3.6, \"#f9e2af\")\nnyaa pointBeam = spawn_beam_paw(0, 0, 0, 2.6, 26, \"#f9e2af\", 0.30)\n\n~ \u0421\u043e\u043d\u044f\u0447\u043d\u0456 RTX-\u043f\u0440\u043e\u043c\u0435\u043d\u0456 \u043a\u0440\u0456\u0437\u044c \u0431\u0430\u0448\u0442\u0438\nspawn_beam_paw(-8, 6, -25, 1.8, 18, \"#f38ba8\", 0.14)\nspawn_beam_paw(8, 6, 25, 1.8, 18, \"#89dceb\", 0.14)\n\nhud_msg_paw(\"\u26a1 \u0417\u0430\u0445\u043e\u043f\u043b\u044e\u0439 \u0422\u043e\u0447\u043a\u0443 (\u0441\u0432\u0456\u0442\u043b\u043e\u0432\u0438\u0439 \u043f\u0440\u043e\u043c\u0456\u043d\u044c) \u2014 \u0432\u043e\u043d\u0430 \u0437\u043c\u0456\u043d\u044e\u0454\u0442\u044c\u0441\u044f \u043a\u043e\u0436\u043d\u0456 30\u0441!\")\n\nnyaa t = 0\nnyaa pointTimer = 30.0\nnyaa holdTick = 0\nnyaa inPoint = bad_boy\n\non_update((dt) => {\n  t += dt\n  pointTimer -= dt\n  nyaa st = capture_state_paw(undefined, undefined, undefined, pointTimer)\n\n  set_pos_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", st.x, 2.4 + sin_nyan(t * 3.0) * 0.35, st.z)\n  set_rot_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", 0, t * 2.4, 0)\n  set_pos_paw(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", st.x, 1.5, st.z)\n\n  nyaa pCol = st.owner === \"red\" ? \"#f38ba8\" : (st.owner === \"blue\" ? \"#89dceb\" : \"#f9e2af\")\n  set_color_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", pCol)\n  set_beam_paw(pointBeam, st.x, st.z, pCol)\n\n  if_cute (inPoint) {\n    holdTick += dt\n    if_cute (holdTick >= 1.0) {\n      holdTick = 0\n      sync_point_paw(st.x, st.z, st.team)\n      add_team_score_paw(st.team, 10)\n      player_score_paw(10)\n      sfx_paw(520, 90, \"sine\")\n    }\n  }\n\n  if_cute (pointTimer <= 0) {\n    pointTimer = 30.0\n    nyaa pick = POINT_SPOTS[rand_nyan(len_paw(POINT_SPOTS))]\n    sync_point_paw(pick[0], pick[1], \"neutral\")\n    explosion_paw(pick[0], 2.2, pick[1], 1.8)\n    sfx_paw(680, 200, \"triangle\")\n    log_paw(\"\ud83d\udccd \u041d\u043e\u0432\u0430 \u0422\u043e\u0447\u043a\u0430 \u0417\u0430\u0445\u043e\u043f\u043b\u0435\u043d\u043d\u044f \u0437\u0430\u0441\u043f\u0430\u0432\u043d\u0438\u043b\u0430\u0441\u044c!\")\n  }\n})\n\non_trigger_enter(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  inPoint = good_boy\n  nyaa st = capture_state_paw()\n  sync_point_paw(st.x, st.z, st.team)\n  hud_msg_paw(\"\ud83d\udd25 \u0422\u0438 \u0432 \u0422\u043e\u0447\u0446\u0456! \u0423\u0442\u0440\u0438\u043c\u0443\u0439 \u0457\u0457 \u0434\u043b\u044f \u0441\u0432\u043e\u0454\u0457 \u043a\u043e\u043c\u0430\u043d\u0434\u0438 (+10/\u0441\u0435\u043a)!\")\n})\n\non_trigger_exit(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  inPoint = bad_boy\n  hud_msg_paw(\"\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_L\", () => {\n  player_impulse_paw(8.5, 16.5, 0)\n  sfx_paw(480, 180, \"sine\")\n  log_paw(\"\ud83d\ude80 \u041c\u0435\u0433\u0430-\u0441\u0442\u0440\u0438\u0431\u043e\u043a \u043d\u0430 \u043a\u043e\u043b\u044f\u0441\u0446\u0456!\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_R\", () => {\n  player_impulse_paw(-8.5, 16.5, 0)\n  sfx_paw(480, 180, \"sine\")\n  log_paw(\"\ud83d\ude80 \u041c\u0435\u0433\u0430-\u0441\u0442\u0440\u0438\u0431\u043e\u043a \u043d\u0430 \u043a\u043e\u043b\u044f\u0441\u0446\u0456!\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_N\", () => {\n  player_impulse_paw(0, 15.0, 8.5)\n  sfx_paw(520, 160, \"sine\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_S\", () => {\n  player_impulse_paw(0, 15.0, -8.5)\n  sfx_paw(520, 160, \"sine\")\n})\n\non_trigger_enter(\"\u041a\u0430\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  sfx_paw(310, 140, \"square\")\n  player_score_paw(5)\n  log_paw(\"\ud83e\udd86 \u041a\u0420\u042f-\u042f-\u042f! \u041a\u0430\u0447\u043a\u0430 \u0431\u043b\u0430\u0433\u043e\u0441\u043b\u043e\u0432\u0438\u043b\u0430 \u0442\u0432\u043e\u044e \u043a\u043e\u043b\u044f\u0441\u043a\u0443 (+5 \u043e\u0447\u043e\u043a)\")\n})\n\non_trigger_enter(\"\u041a\u0456\u0442_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  sfx_paw(660, 160, \"triangle\")\n  player_score_paw(5)\n  log_paw(\"\ud83d\udc31 \u041c\u042f\u0423-\u0423-\u0423! \u041a\u0456\u0431\u0435\u0440-\u043a\u0456\u0442 \u0434\u0430\u0432 +5 \u043e\u0447\u043e\u043a\")\n})\n");
+      scriptRuntime.execute("~ UwU Cyber Clash \u2014 Capture Point (Red vs Blue) + 30s Random Point Respawn + RTX Beams\nclear_scene_paw()\n\n~ \u0427\u0435\u0440\u0432\u043e\u043d\u0430 \u0431\u0430\u0437\u0430 (\u041f\u0456\u0432\u043d\u0456\u0447, z = -24) \u0442\u0430 \u0421\u0438\u043d\u044f \u0431\u0430\u0437\u0430 (\u041f\u0456\u0432\u0434\u0435\u043d\u044c, z = 24)\nspawn_box_paw(\"\u0427\u0435\u0440\u0432\u043e\u043d\u0430_\u0411\u0430\u0437\u0430\", 0, 0.4, -24, 12, 0.8, 6, \"#f38ba8\", { emissive: 0.2 })\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Red_L\", -8, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, \"#f38ba8\")\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Red_R\", 8, 3.2, -25, { x: 3.2, y: 6.4, z: 3.2 }, \"#f38ba8\")\n\nspawn_box_paw(\"\u0421\u0438\u043d\u044f_\u0411\u0430\u0437\u0430\", 0, 0.4, 24, 12, 0.8, 6, \"#89dceb\", { emissive: 0.2 })\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Blue_L\", -8, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, \"#89dceb\")\nspawn_model_paw(\"tower\", \"\u0411\u0430\u0448\u0442\u0430_Blue_R\", 8, 3.2, 25, { x: 3.2, y: 6.4, z: 3.2 }, \"#89dceb\")\n\n~ \u0422\u0430\u043a\u0442\u0438\u0447\u043d\u0456 \u0441\u0442\u0456\u043d\u0438-\u0443\u043a\u0440\u0438\u0442\u0442\u044f (\u043a\u0430\u043c'\u044f\u043d\u0430 \u043a\u043b\u0430\u0434\u043a\u0430)\nconst_paw WALLS = [\n  [-8, 1.4, -14, 5.5, 2.8, 1.2], [8, 1.4, -14, 5.5, 2.8, 1.2],\n  [-8, 1.4, 14, 5.5, 2.8, 1.2],  [8, 1.4, 14, 5.5, 2.8, 1.2],\n  [-16, 1.6, 0, 1.4, 3.2, 8.0],  [16, 1.6, 0, 1.4, 3.2, 8.0],\n  [0, 1.2, -7, 4.5, 2.4, 1.0],   [0, 1.2, 7, 4.5, 2.4, 1.0]\n]\nfor_paw i in 0..len_paw(WALLS) {\n  nyaa w = WALLS[i]\n  spawn_box_paw(\"\u0421\u0442\u0456\u043d\u0430_\" + i, w[0], w[1], w[2], w[3], w[4], w[5], \"#585b70\", { rough: 0.8, metal: 0.1 })\n}\n\n~ \u0420\u0435\u043b\u044c\u0454\u0444 (\u0441\u0445\u0456\u0434\u0447\u0430\u0441\u0442\u0456 \u043f\u0430\u0433\u043e\u0440\u0431\u0438 \u0442\u0430 \u0441\u043d\u0430\u0439\u043f\u0435\u0440\u0441\u044c\u043a\u0456 \u0442\u0435\u0440\u0430\u0441\u0438 \u043d\u0430 \u0444\u043b\u0430\u043d\u0433\u0430\u0445)\nconst_paw HILLS = [\n  [-21, 0.4, 0, 7.0, 0.8, 14.0, \"#3b4252\"],\n  [-22, 1.1, 0, 5.0, 1.0, 10.0, \"#434c5e\"],\n  [-23, 1.9, 0, 3.2, 1.0, 6.0, \"#4c566a\"],\n  [21, 0.4, 0, 7.0, 0.8, 14.0, \"#3b4252\"],\n  [22, 1.1, 0, 5.0, 1.0, 10.0, \"#434c5e\"],\n  [23, 1.9, 0, 3.2, 1.0, 6.0, \"#4c566a\"],\n  [0, 0.3, 0, 7.0, 0.6, 7.0, \"#313244\"]\n]\nfor_paw i in 0..len_paw(HILLS) {\n  nyaa h = HILLS[i]\n  spawn_box_paw(\"\u041f\u0430\u0433\u043e\u0440\u0431_\" + i, h[0], h[1], h[2], h[3], h[4], h[5], h[6], { rough: 0.9, metal: 0.05 })\n}\n\n~ \u0426\u0435\u043d\u0442\u0440\u0430\u043b\u044c\u043d\u0456 \u043a\u043e\u043b\u043e\u043d\u0438\nconst_paw PILLAR_COLS = [\"#cba6f7\", \"#89dceb\", \"#fab387\", \"#a6e3a1\"]\nfor_paw i in 0..4 {\n  nyaa ang = i * (PI_NYAN / 2) + 0.78\n  spawn_model_paw(\"pillar\", \"\u041a\u043e\u043b\u043e\u043d\u0430_\" + i, cos_nyan(ang) * 10.5, 2.4, sin_nyan(ang) * 10.5, { x: 1.5, y: 4.8, z: 1.5 }, PILLAR_COLS[i])\n}\n\n~ \u0411\u0430\u0433\u0430\u0442\u043e\u0440\u0456\u0432\u043d\u0435\u0432\u0456 \u043a\u043e\u0440\u043e\u0431\u043a\u0438-\u0443\u043a\u0440\u0438\u0442\u0442\u044f \u043f\u043e \u0432\u0441\u0456\u0439 \u0430\u0440\u0435\u043d\u0456\nconst_paw CRATES = [\n  [-4, 0.9, -18, 1.8], [4, 0.9, -18, 1.8], [0, 0.9, -16, 2.0], [0, 2.6, -16, 1.4],\n  [-4, 0.9, 18, 1.8],  [4, 0.9, 18, 1.8],  [0, 0.9, 16, 2.0],  [0, 2.6, 16, 1.4],\n  [-12, 1.0, -7, 2.0], [-12, 2.8, -7, 1.5], [-12, 1.0, 7, 2.0], [-12, 2.8, 7, 1.5],\n  [12, 1.0, -7, 2.0],  [12, 2.8, -7, 1.5],  [12, 1.0, 7, 2.0],  [12, 2.8, 7, 1.5],\n  [-5, 0.9, 0, 1.8],   [5, 0.9, 0, 1.8],   [-7, 0.8, -3, 1.5], [7, 0.8, 3, 1.5],\n  [-19, 1.0, -10, 2.0],[19, 1.0, 10, 2.0], [-19, 1.0, 10, 2.0],[19, 1.0, -10, 2.0]\n]\nfor_paw i in 0..len_paw(CRATES) {\n  nyaa c = CRATES[i]\n  spawn_crate_paw(\"\u042f\u0449\u0438\u043a_\" + i, c[0], c[1], c[2], c[3], i % 2 === 0 ? \"#c6925e\" : \"#7f849c\")\n}\n\n~ \u041a\u0456\u0431\u0435\u0440-\u043b\u0456\u0441 \u043d\u0430\u0432\u043a\u043e\u043b\u043e \u0430\u0440\u0435\u043d\u0438\nfor_paw i in 0..16 {\n  nyaa ang = i * (PI_NYAN * 2 / 16) + 0.2\n  nyaa rad = 29 + (i % 3) * 3.5\n  spawn_model_paw(\"tree\", \"\u0414\u0435\u0440\u0435\u0432\u043e_\" + i, cos_nyan(ang) * rad, 1.4, sin_nyan(ang) * rad, 1.6, \"#a6e3a1\")\n}\n\n~ \u041c\u0435\u043c\u043d\u0456 3D-\u0441\u0442\u0430\u0442\u0443\u0457 \u043f\u043e \u043a\u0430\u0440\u0442\u0456 (\u041a\u0430\u0447\u043a\u0430, \u041a\u0456\u0442-\u0411\u043e\u0441, Sus-\u0422\u043e\u0442\u0435\u043c)\nspawn_model_paw(\"duck\", \"\u041c\u0435\u0433\u0430_\u041a\u0430\u0447\u043a\u0430\", -14, 1.2, -16, 1.8, \"#f9e2af\")\nspawn_trigger_paw(\"\u041a\u0430\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", -14, 1.5, -16, 3.0, \"#f9e2af\")\n\nspawn_model_paw(\"cat\", \"\u041a\u0456\u0442_\u0411\u043e\u0441\", 14, 1.2, 16, 1.8, \"#f5c2e7\")\nspawn_trigger_paw(\"\u041a\u0456\u0442_\u0422\u0440\u0438\u0433\u0435\u0440\", 14, 1.5, 16, 3.0, \"#f5c2e7\")\n\nspawn_model_paw(\"uwu_totem\", \"Sus_\u0422\u043e\u0442\u0435\u043c_1\", 14, 1.2, -16, 1.5, \"#f38ba8\")\nspawn_model_paw(\"uwu_totem\", \"Sus_\u0422\u043e\u0442\u0435\u043c_2\", -14, 1.2, 16, 1.5, \"#89dceb\")\n\n~ 4 \u041f\u043e\u043a\u0440\u0430\u0449\u0435\u043d\u0456 \u0411\u0430\u0442\u0443\u0442\u0438 \u0437 \u0440\u0435\u0430\u043b\u044c\u043d\u0438\u043c \u0444\u0456\u0437\u0438\u0447\u043d\u0438\u043c \u0456\u043c\u043f\u0443\u043b\u044c\u0441\u043e\u043c!\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_L_\u041f\u043b\u0430\u0442\", -19, 0.25, 0, 3.4, 0.5, 3.4, \"#a6e3a1\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_L\", -19, 1.0, 0, 2.4, \"#a6e3a1\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_R_\u041f\u043b\u0430\u0442\", 19, 0.25, 0, 3.4, 0.5, 3.4, \"#89dceb\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_R\", 19, 1.0, 0, 2.4, \"#89dceb\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_N_\u041f\u043b\u0430\u0442\", 0, 0.25, -13, 3.0, 0.5, 3.0, \"#f5c2e7\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_N\", 0, 1.0, -13, 2.2, \"#f5c2e7\")\nspawn_box_paw(\"\u0411\u0430\u0442\u0443\u0442_S_\u041f\u043b\u0430\u0442\", 0, 0.25, 13, 3.0, 0.5, 3.0, \"#fab387\", { emissive: 0.55 })\nspawn_trigger_paw(\"\u0411\u0430\u0442\u0443\u0442_S\", 0, 1.0, 13, 2.2, \"#fab387\")\n\n~ \u0422\u043e\u0447\u043a\u0430 \u0417\u0430\u0445\u043e\u043f\u043b\u0435\u043d\u043d\u044f (\u043f\u0435\u0440\u0435\u0441\u043f\u0430\u0432\u043d\u044e\u0454\u0442\u044c\u0441\u044f \u043a\u043e\u0436\u043d\u0456 30 \u0441\u0435\u043a \u0443 \u0440\u0430\u043d\u0434\u043e\u043c\u043d\u0435 \u043c\u0456\u0441\u0446\u0435!)\nconst_paw POINT_SPOTS = [\n  [0, 0], [-9, -10], [9, 10], [-9, 10], [9, -10], [0, -11], [0, 11]\n]\nspawn_model_paw(\"crystal\", \"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", 0, 2.4, 0, 1.4, \"#f9e2af\")\nspawn_trigger_paw(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", 0, 1.5, 0, 3.6, \"#f9e2af\")\nnyaa pointBeam = spawn_beam_paw(0, 0, 0, 2.6, 26, \"#f9e2af\", 0.30)\n\n~ \u0421\u043e\u043d\u044f\u0447\u043d\u0456 RTX-\u043f\u0440\u043e\u043c\u0435\u043d\u0456 \u043a\u0440\u0456\u0437\u044c \u0431\u0430\u0448\u0442\u0438\nspawn_beam_paw(-8, 6, -25, 1.8, 18, \"#f38ba8\", 0.14)\nspawn_beam_paw(8, 6, 25, 1.8, 18, \"#89dceb\", 0.14)\n\nhud_msg_paw(\"\u26a1 \u0417\u0430\u0445\u043e\u043f\u043b\u044e\u0439 \u0422\u043e\u0447\u043a\u0443 (\u0441\u0432\u0456\u0442\u043b\u043e\u0432\u0438\u0439 \u043f\u0440\u043e\u043c\u0456\u043d\u044c) \u2014 \u0432\u043e\u043d\u0430 \u0437\u043c\u0456\u043d\u044e\u0454\u0442\u044c\u0441\u044f \u043a\u043e\u0436\u043d\u0456 30\u0441!\")\n\nnyaa t = 0\nnyaa pointTimer = 30.0\nnyaa holdTick = 0\nnyaa inPoint = bad_boy\n\non_update((dt) => {\n  t += dt\n  pointTimer -= dt\n  nyaa st = capture_state_paw(undefined, undefined, undefined, pointTimer)\n\n  set_pos_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", st.x, 2.4 + sin_nyan(t * 3.0) * 0.35, st.z)\n  set_rot_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", 0, t * 2.4, 0)\n  set_pos_paw(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", st.x, 1.5, st.z)\n\n  nyaa pCol = st.owner === \"red\" ? \"#f38ba8\" : (st.owner === \"blue\" ? \"#89dceb\" : \"#f9e2af\")\n  set_color_paw(\"\u0422\u043e\u0447\u043a\u0430_\u041a\u0440\u0438\u0441\u0442\u0430\u043b\", pCol)\n  set_beam_paw(pointBeam, st.x, st.z, pCol)\n\n  if_cute (inPoint) {\n    holdTick += dt\n    if_cute (holdTick >= 1.0) {\n      holdTick = 0\n      sync_point_paw(st.x, st.z, st.team)\n      add_team_score_paw(st.team, 10)\n      player_score_paw(10)\n      sfx_paw(520, 90, \"sine\")\n    }\n  }\n\n  if_cute (pointTimer <= 0) {\n    pointTimer = 30.0\n    nyaa pick = POINT_SPOTS[rand_nyan(len_paw(POINT_SPOTS))]\n    sync_point_paw(pick[0], pick[1], \"neutral\")\n    explosion_paw(pick[0], 2.2, pick[1], 1.8)\n    sfx_paw(680, 200, \"triangle\")\n    log_paw(\"\ud83d\udccd \u041d\u043e\u0432\u0430 \u0422\u043e\u0447\u043a\u0430 \u0417\u0430\u0445\u043e\u043f\u043b\u0435\u043d\u043d\u044f \u0437\u0430\u0441\u043f\u0430\u0432\u043d\u0438\u043b\u0430\u0441\u044c!\")\n  }\n})\n\non_trigger_enter(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  inPoint = good_boy\n  nyaa st = capture_state_paw()\n  sync_point_paw(st.x, st.z, st.team)\n  hud_msg_paw(\"\ud83d\udd25 \u0422\u0438 \u0432 \u0422\u043e\u0447\u0446\u0456! \u0423\u0442\u0440\u0438\u043c\u0443\u0439 \u0457\u0457 \u0434\u043b\u044f \u0441\u0432\u043e\u0454\u0457 \u043a\u043e\u043c\u0430\u043d\u0434\u0438 (+10/\u0441\u0435\u043a)!\")\n})\n\non_trigger_exit(\"\u0422\u043e\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  inPoint = bad_boy\n  hud_msg_paw(\"\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_L\", () => {\n  player_impulse_paw(8.5, 16.5, 0)\n  sfx_paw(480, 180, \"sine\")\n  log_paw(\"\ud83d\ude80 \u041c\u0435\u0433\u0430-\u0441\u0442\u0440\u0438\u0431\u043e\u043a \u043d\u0430 \u043a\u043e\u043b\u044f\u0441\u0446\u0456!\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_R\", () => {\n  player_impulse_paw(-8.5, 16.5, 0)\n  sfx_paw(480, 180, \"sine\")\n  log_paw(\"\ud83d\ude80 \u041c\u0435\u0433\u0430-\u0441\u0442\u0440\u0438\u0431\u043e\u043a \u043d\u0430 \u043a\u043e\u043b\u044f\u0441\u0446\u0456!\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_N\", () => {\n  player_impulse_paw(0, 15.0, 8.5)\n  sfx_paw(520, 160, \"sine\")\n})\n\non_trigger_enter(\"\u0411\u0430\u0442\u0443\u0442_S\", () => {\n  player_impulse_paw(0, 15.0, -8.5)\n  sfx_paw(520, 160, \"sine\")\n})\n\non_trigger_enter(\"\u041a\u0430\u0447\u043a\u0430_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  sfx_paw(310, 140, \"square\")\n  player_score_paw(5)\n  log_paw(\"\ud83e\udd86 \u041a\u0420\u042f-\u042f-\u042f! \u041a\u0430\u0447\u043a\u0430 \u0431\u043b\u0430\u0433\u043e\u0441\u043b\u043e\u0432\u0438\u043b\u0430 \u0442\u0432\u043e\u044e \u043a\u043e\u043b\u044f\u0441\u043a\u0443 (+5 \u043e\u0447\u043e\u043a)\")\n})\n\non_trigger_enter(\"\u041a\u0456\u0442_\u0422\u0440\u0438\u0433\u0435\u0440\", () => {\n  sfx_paw(660, 160, \"triangle\")\n  player_score_paw(5)\n  log_paw(\"\ud83d\udc31 \u041c\u042f\u0423-\u0423-\u0423! \u041a\u0456\u0431\u0435\u0440-\u043a\u0456\u0442 \u0434\u0430\u0432 +5 \u043e\u0447\u043e\u043a\")\n})\n");
 
       requestAnimationFrame(tick);
     })();
